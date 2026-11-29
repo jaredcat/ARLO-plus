@@ -123,3 +123,80 @@ def test_open_map_is_polled_faster_than_idle_interval():
 
     sleep.assert_called_once_with(main_module._MAP_OPEN_POLL_S)
     assert settings.scan.idle_scan_interval > main_module._MAP_OPEN_POLL_S
+
+
+def _queue_kinds(scanner: Scanner) -> list[tuple]:
+    items: list[tuple] = []
+    while not scanner.ui_queue.empty():
+        items.append(scanner.ui_queue.get_nowait())
+    return items
+
+
+def test_map_mode_survives_transient_detect_miss():
+    """One failed map-open probe must not fall through to INVENTORY."""
+    scanner = _scanner()
+    scanner._map_idle_active = True
+    settings = MagicMock()
+    settings.scan.idle_scan_interval = 1.0
+    ocr = MagicMock()
+    with (
+        patch.object(MapSyncEngine, "detect_map_open", return_value=False),
+        patch("arc_helper.main.time.sleep"),
+    ):
+        assert scanner._idle_phase(hotkey_now=False, ocr=ocr, settings=settings)
+
+    assert scanner._map_idle_active is True
+    assert scanner._map_open_miss_streak == 1
+    ocr.check_trigger_which.assert_not_called()
+    assert ("map_mode", True) in _queue_kinds(scanner)
+
+
+def test_map_mode_closes_after_miss_limit():
+    scanner = _scanner()
+    scanner._map_idle_active = True
+    scanner._map_open_miss_streak = main_module._MAP_OPEN_MISS_LIMIT - 1
+    settings = MagicMock()
+    settings.scan.idle_scan_interval = 1.0
+    ocr = MagicMock()
+    with (
+        patch.object(MapSyncEngine, "detect_map_open", return_value=False),
+        patch("arc_helper.main.time.sleep"),
+    ):
+        # Closing map UI returns to idle this tick without probing inventory.
+        assert scanner._idle_phase(hotkey_now=False, ocr=ocr, settings=settings)
+
+    assert scanner._map_idle_active is False
+    assert scanner._map_open_miss_streak == 0
+    assert ("map_mode", False) in _queue_kinds(scanner)
+    ocr.check_trigger_which.assert_not_called()
+
+
+def test_pin_registration_miss_does_not_leave_map_mode():
+    """ORB 'no match' hides pins only — menu mode stays MAP."""
+    app = object.__new__(main_module.Application)
+    app._map_pins_active = True
+    app._map_miss_streak = 0
+    app._map_thumb = None
+    app.map_pins = MagicMock()
+    app.map_window = MagicMock()
+
+    main_module.Application._apply_map_pins_frame(app, None)
+
+    app.map_pins.hide.assert_called_once()
+    app.map_window.set_sync_status.assert_called()
+    assert app._map_pins_active is True
+    assert app._map_miss_streak == 1
+
+
+def test_active_inventory_yields_to_map_every_tick():
+    scanner = _scanner()
+    scanner.state = ScannerState.ACTIVE
+    settings = MagicMock()
+    with patch.object(MapSyncEngine, "detect_map_open", return_value=True):
+        assert scanner._active_check_exit(
+            hotkey_now=False, ocr=MagicMock(), settings=settings
+        )
+
+    assert scanner.state == ScannerState.IDLE
+    assert scanner._map_idle_active is True
+    assert ("map_mode", True) in _queue_kinds(scanner)

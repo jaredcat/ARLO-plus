@@ -7,8 +7,28 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from arc_helper.map_sync import MapSyncEngine
 from arc_helper.map_sync import find_teal_player
 from arc_helper.map_sync import identify_map_from_ocr
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("PLACEWAYPOINT", True),
+        ("WAYPOINT", True),
+        ("WAYPONT", True),
+        ("WAYP0INT", True),
+        ("ZOOMPAN", True),
+        ("SWITCHLAYER", True),
+        ("ESCBACKSWITCHLAYER", True),
+        ("INVENTORY", False),
+        ("MAPLOGBOOKSYSTEM", False),
+        ("", False),
+    ],
+)
+def test_looks_like_map_chrome(text: str, expected: bool) -> None:
+    assert MapSyncEngine._looks_like_map_chrome(text) is expected
 
 FIXTURES = Path(__file__).parent / "fixtures" / "map_sync"
 

@@ -92,6 +92,10 @@ _MAP_MISS_STREAK_HINT = 8
 # While the map is open, re-check it this often so the in-game pins hide soon
 # after it closes. ``idle_scan_interval`` is tuned for gameplay and is too slow.
 _MAP_OPEN_POLL_S = 0.25
+# Consecutive failed map-open probes before leaving map mode. A single OCR
+# miss used to drop to idle, where the always-visible INVENTORY tab stole the
+# scanner while the map was still open (~1s at ``_MAP_OPEN_POLL_S``).
+_MAP_OPEN_MISS_LIMIT = 4
 # Pause after a grab with no current frame before trying the scan again.
 _NO_FRAME_RETRY_S = 0.25
 
@@ -179,7 +183,6 @@ class Scanner:
     # Cooldown tracking
     _last_shown_item: str = ""
     _last_shown_time: float = 0
-    _trigger_check_counter: int = 0
 
     # Wayland-only: tolerate flaky INVENTORY / tooltip OCR without remounting
     _wayland_stable: bool = False
@@ -191,6 +194,8 @@ class Scanner:
     _empty_tooltip_streak: int = 0
     # True after we posted map_mode True until a closed probe succeeds.
     _map_idle_active: bool = False
+    # Consecutive detect_map_open() misses while latched in map idle mode.
+    _map_open_miss_streak: int = 0
 
     # Hotkey override (Ctrl+Shift to force tooltip scanning)
     _hotkey_override: bool = False
@@ -239,23 +244,53 @@ class Scanner:
         """Resume scanning."""
         self.state = ScannerState.IDLE
 
+    def _stay_in_map_mode(self, *, idle_interval: float) -> None:
+        """Keep map UI mode; pin registration success/failure does not matter."""
+        self._map_idle_active = True
+        self._set_capture_live(enabled=True)
+        self._update_status("map")
+        self.ui_queue.put(("map_mode", True))
+        time.sleep(min(_MAP_OPEN_POLL_S, idle_interval))
+        self.stats.trigger_scans += 1
+
     def _idle_phase(
         self, *, hotkey_now: bool, ocr: OCREngine, settings: Settings
     ) -> bool:
-        """Handle IDLE phase; return True to ``continue`` the outer loop."""
+        """Handle IDLE phase; return True to ``continue`` the outer loop.
+
+        Menu mode is UI-chrome only:
+
+        - **MAP** — map footer / calibrated MAP pill (``detect_map_open``)
+        - **INVENTORY** — INVENTORY tab trigger, and only when map UI is not open
+        - Pin "no match" / failed ORB register never changes this decision
+        """
         idle_interval = settings.scan.idle_scan_interval
+
+        # --- Map UI (chrome). Wins over the always-visible INVENTORY tab. ---
         if MapSyncEngine.detect_map_open():
-            self._map_idle_active = True
-            self._set_capture_live(enabled=True)
-            self._update_status("map")
-            self.ui_queue.put(("map_mode", True))
+            self._map_open_miss_streak = 0
+            self._stay_in_map_mode(idle_interval=idle_interval)
+            return True
+
+        if self._map_idle_active:
+            # Still believe map is open until chrome is gone for several probes.
+            # Do not fall through to inventory on a flaky miss — and never
+            # because viewport registration failed (that path never gets here).
+            self._map_open_miss_streak += 1
+            if self._map_open_miss_streak < _MAP_OPEN_MISS_LIMIT:
+                self._stay_in_map_mode(idle_interval=idle_interval)
+                return True
+            self._map_idle_active = False
+            self._map_open_miss_streak = 0
+            logger.info("MAP UI closed - hiding in-game pins")
+            self.ui_queue.put(("map_mode", False))
+            self._update_status("scanning")
+            # Same tick: don't treat the inactive INVENTORY tab as a new
+            # inventory open. Next idle probe can enter inventory if still open.
             time.sleep(min(_MAP_OPEN_POLL_S, idle_interval))
             self.stats.trigger_scans += 1
             return True
 
-        if self._map_idle_active:
-            self._map_idle_active = False
-            logger.info("MAP closed - hiding in-game pins")
         self.ui_queue.put(("map_mode", False))
         self._update_status("scanning")
 
@@ -272,6 +307,7 @@ class Scanner:
                 [settings.trigger_region, settings.trigger_region2]
             )
             if trigger_idx is not None:
+                # Map chrome already checked above; inventory word alone is OK.
                 self._hotkey_override = False
                 self._in_raid = trigger_idx == 1  # region2 = in-raid
                 self.state = ScannerState.ACTIVE
@@ -298,12 +334,12 @@ class Scanner:
                 self._enter_idle("Hotkey released - returning to idle")
                 return True
         else:
-            # Inventory every tick so Wayland cannot linger on a stale INVENTORY
-            # frame; map chrome is cheaper to sample less often.
-            self._trigger_check_counter += 1
-            if self._trigger_check_counter % 3 == 0 and MapSyncEngine.detect_map_open():
+            # Map UI chrome every tick (not pin registration). The inactive
+            # INVENTORY tab stays visible on MAP, so map must win here.
+            if MapSyncEngine.detect_map_open():
+                self._map_open_miss_streak = 0
                 self._map_idle_active = True
-                self._enter_idle("MAP screen open - leaving inventory scan")
+                self._enter_idle("MAP UI open - leaving inventory scan")
                 self.ui_queue.put(("map_mode", True))
                 return True
             if self._inventory_closed(ocr, settings):
@@ -1118,6 +1154,12 @@ class Application:
         self._schedule_map_settle()
 
     def _apply_map_pins_frame(self, frame: dict | None) -> None:
+        """Draw pins for a registration result.
+
+        A ``None`` frame means ORB could not place the viewport — hide pins and
+        update the filter-window status only. This must **not** leave map mode
+        or hand the scanner to inventory; menu mode is UI-chrome only.
+        """
         if not self._map_pins_active:
             self.map_pins.hide()
             return

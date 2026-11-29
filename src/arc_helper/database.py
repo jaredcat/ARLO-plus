@@ -43,6 +43,12 @@ _MAX_UI_PREFIX = 10
 _MAX_UI_SUFFIX = 2
 _LONG_KEY_MIN_LEN = 10
 _MIN_TOKEN_PAIR = 2
+# Clipped tooltip titles ("UMATICACTL" from "PNEUMATIC ACTUATOR")
+_MIN_WINDOW_LEN = 8
+_WINDOW_RATIO = 0.88
+_WINDOW_MARGIN = 0.12
+_WINDOW_EXTRA = 2
+_GRAM_LEN = 4
 
 
 def _ocr_fold_key(name: str) -> str:
@@ -199,6 +205,69 @@ def _fuzzy_best(
     return best if best_ratio >= cutoff else None
 
 
+def _char_grams(text: str) -> set[str]:
+    n = _GRAM_LEN
+    if len(text) < n:
+        return set()
+    return {text[i : i + n] for i in range(len(text) - n + 1)}
+
+
+def _window_ratio(target: str, ck: str) -> float:
+    """Best similarity of ``target`` against a slice of ``ck``.
+
+    The capture window often clips a long item title, and Tesseract then
+    swaps a letter at the cut (``PNEUMATIC ACTUATOR`` → ``UMATICACTL``).
+    A full-key ratio stays low because the catalog name is longer.
+    """
+    if len(target) > len(ck):
+        return 0.0
+    best = 0.0
+    shortest = max(len(target) - 1, _MIN_WINDOW_LEN)
+    longest = min(len(ck), len(target) + _WINDOW_EXTRA)
+    if shortest > longest:
+        return 0.0
+    for width in range(shortest, longest + 1):
+        for i in range(len(ck) - width + 1):
+            ratio = difflib.SequenceMatcher(None, target, ck[i : i + width]).ratio()
+            best = max(best, ratio)
+    return best
+
+
+def _window_match(
+    rows: list[sqlite3.Row], target: str, folded: str
+) -> sqlite3.Row | None:
+    """Match a clipped OCR fragment to the one catalog name it clearly sits in."""
+    if len(target) < _MIN_WINDOW_LEN:
+        return None
+    grams = _char_grams(target) | _char_grams(folded)
+    if not grams:
+        return None
+    best_row: sqlite3.Row | None = None
+    best_ratio = 0.0
+    second = 0.0
+    for row in rows:
+        ck = _match_key(row["name"])
+        if len(ck) < _MIN_WINDOW_LEN:
+            continue
+        fk = _ocr_fold_key(row["name"])
+        if grams.isdisjoint(_char_grams(ck)) and grams.isdisjoint(_char_grams(fk)):
+            continue
+        ratio = max(_window_ratio(target, ck), _window_ratio(folded, fk))
+        if ratio > best_ratio:
+            second = best_ratio
+            best_ratio = ratio
+            best_row = row
+        elif ratio == best_ratio or ratio > second:
+            second = ratio
+    if (
+        best_row is None
+        or best_ratio < _WINDOW_RATIO
+        or best_ratio - second < _WINDOW_MARGIN
+    ):
+        return None
+    return best_row
+
+
 def _shortest_in_group(group: list[sqlite3.Row]) -> sqlite3.Row | None:
     if not group:
         return None
@@ -247,6 +316,11 @@ def _pick_row_by_single_ocr_key(
     if best is not None:
         return best
 
+    # Capture clipped a long title down to a noisy middle fragment
+    window = _window_match(rows, target, folded)
+    if window is not None:
+        return window
+
     # Truncated stem with several tiered variants → prefer shortest catalog name
     for group in (prefix_hits, suffix_hits, contained_hits):
         result = _shortest_in_group(group)
@@ -264,9 +338,10 @@ def _pick_row_by_ocr_key(
     (``…STH EDITION`` vs ``…5TH EDITION``), truncated tier suffixes
     (``LOOTINGMK`` → shortest ``Looting Mk. …`` when the digit was lost),
     dropped leading letters (``ERALENS`` → ``Camera Lens``), UI chrome
-    glued onto the name (``…DESIGN REQUIREDRESOURCES``), and recycle-dialog
+    glued onto the name (``…DESIGN REQUIREDRESOURCES``), recycle-dialog
     OCR that joins the panel title with the hovered tooltip name
-    (``EDEPRECATEDANVILS AMPLIFIEDFRAGMENTS``).
+    (``EDEPRECATEDANVILS AMPLIFIEDFRAGMENTS``), and a capture window that
+    clips a long title (``UMATICACTL`` → ``Pneumatic Actuator``).
     """
     scrubbed = _scrub_ocr_query(clean_name)
     if not scrubbed:
