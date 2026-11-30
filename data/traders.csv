@@ -107,17 +107,16 @@ apollo,Apollo,trigger-nade,Trigger 'Nade,3k
 apollo,Apollo,smoke-grenade,Smoke Grenade,3k
 apollo,Apollo,blaze-grenade,Blaze Grenade,4.8k
 apollo,Apollo,surge-coil,Surge Coil,6.3k
-nomadic-envoys,Nomadic Envoys,gas-mask,Gas Mask,75k
-nomadic-envoys,Nomadic Envoys,angry,Angry,75k
-nomadic-envoys,Nomadic Envoys,dead-flowers,Dead Flowers,5k
-nomadic-envoys,Nomadic Envoys,harmonica,Harmonica,9k
-nomadic-envoys,Nomadic Envoys,yank-grenade,Yank Grenade,9k
+nomadic-envoys,Nomadic Envoys,soda-can,Soda Can,90k
+nomadic-envoys,Nomadic Envoys,fruit-mix,Fruit Mix,9k
+nomadic-envoys,Nomadic Envoys,shotgun-choke-iii,Shotgun Choke III,15k
 nomadic-envoys,Nomadic Envoys,anvil-ii,Anvil II,20k
-nomadic-envoys,Nomadic Envoys,fancy-plate,Fancy Plate,15k
-nomadic-envoys,Nomadic Envoys,mask-fragment,Mask Fragment,15k
-nomadic-envoys,Nomadic Envoys,photoelectric-cloak,Photoelectric Cloak,30k
+nomadic-envoys,Nomadic Envoys,arc-data-module,ARC Data Module,15k
+nomadic-envoys,Nomadic Envoys,horizontal-grip,Horizontal Grip,25k
+nomadic-envoys,Nomadic Envoys,vulcano-ii,Vulcano II,30k
 nomadic-envoys,Nomadic Envoys,wolfpack,Wolfpack,30k
 nomadic-envoys,Nomadic Envoys,hullcracker-ii,Hullcracker II,30k
+nomadic-envoys,Nomadic Envoys,acoustic-guitar,Acoustic Guitar,30k
 nomadic-envoys,Nomadic Envoys,25-raider-tokens,×25 Raider Tokens,150k
 nomadic-envoys,Nomadic Envoys,assessor-matrix,Assessor Matrix,
 nomadic-envoys,Nomadic Envoys,bastion-cell,Bastion Cell,
@@ -127,6 +126,7 @@ nomadic-envoys,Nomadic Envoys,leaper-pulse-unit,Leaper Pulse Unit,
 nomadic-envoys,Nomadic Envoys,rocketeer-driver,Rocketeer Driver,
 nomadic-envoys,Nomadic Envoys,turbine-compressor,Turbine Compressor,
 nomadic-envoys,Nomadic Envoys,vaporizer-regulator,Vaporizer Regulator,
+nomadic-envoys,Nomadic Envoys,bronze-statuette,Bronze Statuette,
 nomadic-envoys,Nomadic Envoys,matriarch-reactor,Matriarch Reactor,
 nomadic-envoys,Nomadic Envoys,queen-reactor,Queen Reactor,
 nomadic-envoys,Nomadic Envoys,fireball-burner,Fireball Burner,
@@ -154,7 +154,5 @@ nomadic-envoys,Nomadic Envoys,arc-performance-steel,ARC Performance Steel,
 nomadic-envoys,Nomadic Envoys,arc-synthetic-resin,ARC Synthetic Resin,
 nomadic-envoys,Nomadic Envoys,arc-thermo-lining,ARC Thermo Lining,
 nomadic-envoys,Nomadic Envoys,arc-conductive-coupler,ARC Conductive Coupler,
-nomadic-envoys,Nomadic Envoys,arc-data-module,ARC Data Module,
 nomadic-envoys,Nomadic Envoys,arc-insulated-coupler,ARC Insulated Coupler,
 nomadic-envoys,Nomadic Envoys,arc-plated-coupler,ARC Plated Coupler,
-nomadic-envoys,Nomadic Envoys,bronze-statuette,Bronze Statuette,
