@@ -67,7 +67,7 @@ The overlay popup displays:
 ### Running from Source
 
 - Windows 10/11, or Linux (X11 or Wayland)
-- Python 3.11+
+- Python 3.11.5+
 - [uv](https://github.com/astral-sh/uv) package manager
 - [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) — on Linux: `sudo apt install tesseract-ocr` / `nix-env -i tesseract`
 

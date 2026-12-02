@@ -16,7 +16,7 @@
       devShells = nixpkgs.lib.genAttrs systems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          # pyproject.toml requires >=3.11,<3.14.
+          # pyproject.toml requires >=3.11.5,<3.14.
           python = pkgs.python313;
           # Kernel headers and compiler for building the evdev Python package (pynput dependency).
           # mss dlopens libxcb (includes libxcb-randr, libxcb-render, libxcb-shm, libxcb-xfixes).

@@ -27,8 +27,9 @@ from arc_helper.map_sync import identify_map_from_ocr
         ("", False),
     ],
 )
-def test_looks_like_map_chrome(text: str, expected: bool) -> None:
+def test_looks_like_map_chrome(text: str, *, expected: bool) -> None:
     assert MapSyncEngine._looks_like_map_chrome(text) is expected
+
 
 FIXTURES = Path(__file__).parent / "fixtures" / "map_sync"
 

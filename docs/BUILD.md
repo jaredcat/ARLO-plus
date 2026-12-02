@@ -2,7 +2,7 @@
 
 ### Prerequisites
 
-1. Python 3.11 or higher
+1. Python 3.11.5 or higher
 2. uv package manager
 3. Tesseract OCR installed at `C:\Program Files\Tesseract-OCR\`
 
