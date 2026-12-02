@@ -1,9 +1,9 @@
 [project]
 name = "arlo"
-version = "1.0.3"
+version = "1.0.4"
 description = "Item recommendation overlay for ARC Raiders"
 readme = "README.md"
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.11.5,<3.14"
 dependencies = [
     "pytesseract>=0.3.10",
     "pillow>=10.0.0",
@@ -13,6 +13,9 @@ dependencies = [
     "numpy>=1.24.0",
     "requests>=2.28.0",
     "beautifulsoup4>=4.12.0",
+    # Soup Sieve 4.0 fixes GHSA-mmhr-3c5m-f64f (and the 2.x parser bugs).
+    # 4.x requires Python >=3.11.5, which is why requires-python matches that.
+    "soupsieve>=4.0",
     "mss>=9.0.0",
     "pynput>=1.7.0",
     "evdev>=1.6; sys_platform == 'linux'",
@@ -43,6 +46,7 @@ dev = []
 update-db = [
     "requests>=2.28.0",
     "beautifulsoup4>=4.12.0",
+    "soupsieve>=4.0",
 ]
 
 [project.scripts]

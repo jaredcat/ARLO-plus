@@ -152,6 +152,30 @@ def test_ocr_crude_explosives_collapsed(tmp_path):
     assert _db(tmp_path).lookup("FLATEDFOOTBALL").name == "Deflated Football"
 
 
+def test_ocr_clipped_pneumatic_actuator(tmp_path):
+    # Wide title, capture window only sees the middle, with a letter swap
+    # at the cut. Must not land on a shorter lookalike.
+    db = _db(tmp_path)
+    with db._get_connection() as conn:
+        conn.executemany(
+            "INSERT INTO items (name, action) VALUES (?, ?)",
+            [
+                ("Pneumatic Actuator", "Keep"),
+                ("Magnetic Accelerator", "Keep"),
+                ("Calculator", "Keep"),
+                ("Venator I", "Keep"),
+            ],
+        )
+        conn.commit()
+    assert db.lookup("ATICACTUATC").name == "Pneumatic Actuator"
+    assert db.lookup("UMATICACTL").name == "Pneumatic Actuator"
+    assert db.lookup("PNEUMATICACTL").name == "Pneumatic Actuator"
+    # Short tails stay ambiguous (and must not be grabbed as this item)
+    assert db.lookup("JATORI") is None
+    tor = db.lookup("TOR")
+    assert tor is None or tor.name != "Pneumatic Actuator"
+
+
 def test_ocr_recycle_dialog_deprecated_anvil_with_output_tooltip(tmp_path):
     # Recycle panel title remnant + hovered Amplified Fragments tooltip
     db = _db(tmp_path)

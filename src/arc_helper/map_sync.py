@@ -25,6 +25,7 @@ from .map_data import norm_to_latlng
 from .map_data import reference_path
 from .ocr import get_ocr_engine
 from .ocr import grab_screen
+from .screen import FrameUnavailableError
 
 logger = logging.getLogger("arc_helper")
 
@@ -571,13 +572,56 @@ class MapSyncEngine:
         return im
 
     @staticmethod
+    def _ocr_region_compact(ocr: Any, bbox: tuple[int, int, int, int]) -> str:
+        """Grab + OCR a region; return uppercase text with whitespace removed.
+
+        ``FrameUnavailableError`` propagates (no frame ≠ map closed). Other
+        grab failures return ``\"\"`` so callers can try the next heuristic.
+        """
+        try:
+            img = grab_screen(bbox)
+        except FrameUnavailableError:
+            raise
+        except Exception:  # ruff: ignore[blind-except]
+            return ""
+        processed = ocr.preprocess_for_ocr(img, invert=True, scale=2)
+        result = ocr.extract_text(processed, single_line=False)
+        text = (result.raw_text or result.text or "").upper()
+        return re.sub(r"\s+", "", text)
+
+    @staticmethod
+    def _looks_like_map_chrome(text_compact: str) -> bool:
+        """True when OCR text matches map-only chrome (not the shared top nav).
+
+        Inventory vs map is decided from this UI chrome (and the calibrated MAP
+        pill). Viewport registration / ORB "no match" is a separate concern and
+        must never be used as a stand-in for "map closed".
+        """
+        if not text_compact:
+            return False
+        # PLACE WAYPOINT / WAYPOINT; OCR often drops/substitutes letters
+        # (WAYPONT, WAYP0INT).
+        if "WAYPOINT" in text_compact or "PLACEWAYPOINT" in text_compact:
+            return True
+        if re.search(r"WAYP[A-Z0-9]{0,4}NT", text_compact):
+            return True
+        # Map footer also has SWITCH LAYER (unique vs inventory).
+        if "SWITCHLAYER" in text_compact or "SWITCHLAY" in text_compact:
+            return True
+        # Some locales / OCR drops PLACE; ZOOM+PAN together is still map-ish.
+        return "ZOOM" in text_compact and "PAN" in text_compact
+
+    @staticmethod
     def detect_map_open() -> bool:
-        """True when the raid MAP screen is open.
+        """True when the raid MAP *UI* is open (chrome), not whether pins match.
 
         The shared top nav always shows the word INVENTORY (as an inactive tab)
         even on MAP/CRAFTING, so we must not key off that alone. Prefer
-        map-specific chrome: bottom prompts (PLACE WAYPOINT) and/or a calibrated
-        MAP-tab region.
+        map-specific chrome: bottom prompts (PLACE WAYPOINT / PAN / ZOOM /
+        SWITCH LAYER) and/or a calibrated MAP-tab region.
+
+        Failing to register the viewport to a basemap ("no match") is unrelated
+        — callers must keep map mode while this returns True / while latched.
         """
         settings = get_settings()
         ocr = get_ocr_engine()
@@ -585,13 +629,18 @@ class MapSyncEngine:
         if region.width > 1 and region.height > 1:
             try:
                 img = grab_screen(region.bbox)
+            except FrameUnavailableError:
+                raise  # no frame is not "map closed": let the scanner retry
             except Exception:  # ruff: ignore[blind-except]
-                return False
-            processed = ocr.preprocess_for_ocr(img, invert=True, scale=2)
-            result = ocr.extract_text(processed, single_line=False)
-            text = (result.raw_text or result.text or "").upper()
-            # Calibrated region should cover the selected MAP pill / map title.
-            return "MAP" in text
+                img = None
+            if img is not None:
+                processed = ocr.preprocess_for_ocr(img, invert=True, scale=2)
+                result = ocr.extract_text(processed, single_line=False)
+                text = (result.raw_text or result.text or "").upper()
+                # Calibrated region should cover the selected MAP pill / map title.
+                if "MAP" in text:
+                    return True
+            # Missed calibrated pill — still try bottom chrome before giving up.
 
         try:
             from .screen import get_backend
@@ -600,25 +649,17 @@ class MapSyncEngine:
         except Exception:  # ruff: ignore[blind-except]
             return False
 
-        # Bottom control bar: unique to the map UI (PAN / ZOOM / PLACE WAYPOINT).
+        # Bottom control bar: unique to the map UI (PAN / ZOOM / PLACE WAYPOINT /
+        # SWITCH LAYER). Wider/taller so deep zoom / UI scale still hits it.
         bottom = (
-            int(sw * 0.25),
-            int(sh * 0.90),
-            int(sw * 0.75),
+            int(sw * 0.15),
+            int(sh * 0.86),
+            int(sw * 0.85),
             int(sh * 0.99),
         )
-        try:
-            img = grab_screen(bottom)
-        except Exception:  # ruff: ignore[blind-except]
-            return False
-        processed = ocr.preprocess_for_ocr(img, invert=True, scale=2)
-        result = ocr.extract_text(processed, single_line=False)
-        text = (result.raw_text or result.text or "").upper()
-        text_compact = re.sub(r"\s+", "", text)
-        if "WAYPOINT" in text_compact or "PLACEWAYPOINT" in text_compact:
-            return True
-        # Some locales / OCR drops PLACE; ZOOM+PAN together is still map-ish
-        return "ZOOM" in text_compact and "PAN" in text_compact
+        return MapSyncEngine._looks_like_map_chrome(
+            MapSyncEngine._ocr_region_compact(ocr, bottom)
+        )
 
     def _resolve_map_id(self, full: Image.Image, map_id_hint: str | None) -> str:
         # Prefer OCR of the right-panel title so a stale filter hint (e.g. dam)

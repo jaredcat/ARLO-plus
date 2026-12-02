@@ -15,7 +15,7 @@ ARLO caches Metaforge ARC Raiders map markers and basemap imagery locally, then 
 
 Status-pill clicks do **not** reach ARLO while a Wayland game has focus — use **F8**.
 
-The top nav still shows the word `INVENTORY` on the MAP screen. ARLO detects map mode via bottom chrome (`PLACE WAYPOINT` / `PAN`+`ZOOM`) so inventory scan should not stick on.
+**Menu mode vs pin registration are separate.** Map vs inventory is decided only from UI chrome (map footer `PLACE WAYPOINT` / `PAN`+`ZOOM` / `SWITCH LAYER`, or a calibrated MAP-tab region). The top nav still shows the word `INVENTORY` as an inactive tab on the MAP screen, so that word alone must not win. Failing to register the viewport (`no match` / ORB miss) only hides pins — it does **not** leave map mode or switch to inventory.
 
 ### What appears in-game
 
