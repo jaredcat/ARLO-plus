@@ -46,6 +46,9 @@ OVERLAY_COOLDOWN=2.0             # Minimum time between showing same item (secon
 
 TRIGGER_SCAN_INTERVAL=0.5        # Seconds between trigger scans (legacy; idle uses IDLE_SCAN_INTERVAL)
 IDLE_SCAN_INTERVAL=1.0           # Seconds between inventory/map probes while idle (gameplay)
+# Destinations / MAP probes use fixed chrome crops only (never full-screen OCR).
+# While Destinations is open, focus OCR polls ~0.12s (right-card title strip).
+# While in-raid MAP is open, chrome polls ~0.25s so pins hide quickly on close.
 TOOLTIP_SCAN_INTERVAL=0.3        # Seconds between tooltip scans
 
 # =============================================================================
@@ -79,6 +82,21 @@ MAP_VIEWPORT_X=0
 MAP_VIEWPORT_Y=0
 MAP_VIEWPORT_WIDTH=1
 MAP_VIEWPORT_HEIGHT=1
+
+# =============================================================================
+# TOPSIDE / EVENT TIMER HUD (map-condition schedule)
+# =============================================================================
+
+# Optional OCR region for the Play → map-select screen (width/height 1 = heuristic)
+TOPSIDE_TRIGGER_REGION_X=0
+TOPSIDE_TRIGGER_REGION_Y=0
+TOPSIDE_TRIGGER_REGION_WIDTH=1
+TOPSIDE_TRIGGER_REGION_HEIGHT=1
+
+EVENTS_HUD=true                  # Show Event Timer HUD on Destinations screen
+EVENTS_REGION=auto               # auto = system timezone; or north-america / europe / …
+EVENTS_HUD_X=24                  # Left corkboard (below DESTINATIONS title)
+EVENTS_HUD_Y=120
 
 # =============================================================================
 # DEBUG SETTINGS

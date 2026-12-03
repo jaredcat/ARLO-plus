@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### [1.0.5]
+
+- Multi-target map tracking: F8 **Add** chips + F9 appends; pins colored by stable item-id hash (with collision nudge)
+- Status pill expands while MAP is open to list tracked items
+- Event Timer HUD for MetaForge map-condition rotations (active + upcoming), shown on the Destinations screen (left corkboard by default)
+- Destinations detection via `DESTINATIONS` title OCR (tolerates status-pill clipping), `LOCATION LIST`, or calibrated `TOPSIDE_TRIGGER_REGION_*`
+- Right-side Destinations detail card OCR focuses the HUD on the selected map/event (zoom/pan ignored)
+- Schedule region from Destinations LOCATION LIST OCR; `EVENTS_REGION=auto` (default) falls back to system timezone
+- Event Timer HUD: type-colored conditions, grouped by event (maps nested), next 12h window in a separate panel
+- In-raid MAP detect no longer keys off PAN+ZOOM alone (avoids Destinations false positives)
+- Config: `EVENTS_HUD`, `EVENTS_REGION`, `EVENTS_HUD_X/Y`
+
 ### [1.0.4]
 
 - Abort database updates if any of the sources are down

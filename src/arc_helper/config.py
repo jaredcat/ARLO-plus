@@ -256,6 +256,50 @@ class MapViewportRegion(RegionMixin, BaseSettings):
     height: int = Field(default=1, description="Height of map viewport")
 
 
+class TopsideTriggerRegion(RegionMixin, BaseSettings):
+    """OCR region covering topside map-select chrome (Play → map picker)."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="TOPSIDE_TRIGGER_REGION_",
+        env_file=APP_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    x: int = Field(default=0, description="Left edge of topside select trigger")
+    y: int = Field(default=0, description="Top edge of topside select trigger")
+    width: int = Field(default=1, description="Width of topside select trigger")
+    height: int = Field(default=1, description="Height of topside select trigger")
+
+
+class EventsHudSettings(BaseSettings):
+    """Topside map-condition Event Timer HUD."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="EVENTS_",
+        env_file=APP_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    hud: bool = Field(
+        default=True,
+        description="Show Event Timer HUD when topside map-select is detected",
+    )
+    region: str = Field(
+        default="auto",
+        description=(
+            "MetaForge events-schedule region when Destinations OCR has not "
+            "read LOCATION LIST yet. Use auto (default) to infer from the "
+            "system timezone, or set europe / north-america / brazil / "
+            "east-asia / oceania explicitly."
+        ),
+    )
+    # Left corkboard on Destinations — below status pill + DESTINATIONS title.
+    hud_x: int = Field(default=24, description="Event HUD X position")
+    hud_y: int = Field(default=120, description="Event HUD Y position")
+
+
 class ScanSettings(BaseSettings):
     """Settings for scanning intervals."""
 
@@ -301,6 +345,10 @@ class Settings(BaseSettings):
     scan: ScanSettings = Field(default_factory=ScanSettings)
     map_trigger_region: MapTriggerRegion = Field(default_factory=MapTriggerRegion)
     map_viewport: MapViewportRegion = Field(default_factory=MapViewportRegion)
+    topside_trigger_region: TopsideTriggerRegion = Field(
+        default_factory=TopsideTriggerRegion
+    )
+    events: EventsHudSettings = Field(default_factory=EventsHudSettings)
 
     # Tesseract - auto-detect if not specified
     tesseract_path: str | None = Field(default_factory=get_tesseract_path)
@@ -408,6 +456,16 @@ class Settings(BaseSettings):
             f"MAP_VIEWPORT_Y={self.map_viewport.y}",
             f"MAP_VIEWPORT_WIDTH={self.map_viewport.width}",
             f"MAP_VIEWPORT_HEIGHT={self.map_viewport.height}",
+            "",
+            "# Topside map-select (Event Timer HUD gate)",
+            f"TOPSIDE_TRIGGER_REGION_X={self.topside_trigger_region.x}",
+            f"TOPSIDE_TRIGGER_REGION_Y={self.topside_trigger_region.y}",
+            f"TOPSIDE_TRIGGER_REGION_WIDTH={self.topside_trigger_region.width}",
+            f"TOPSIDE_TRIGGER_REGION_HEIGHT={self.topside_trigger_region.height}",
+            f"EVENTS_HUD={str(self.events.hud).lower()}",
+            f"EVENTS_REGION={self.events.region}",
+            f"EVENTS_HUD_X={self.events.hud_x}",
+            f"EVENTS_HUD_Y={self.events.hud_y}",
         ]
 
         with Path(env_path).open("w", encoding="utf-8") as f:

@@ -353,6 +353,15 @@ class MapMarker(BaseModel):
         default=None,
         description="Distance to a query point when sorted nearby",
     )
+    # Transient overlay fields (not stored in SQLite).
+    track_key: str = Field(
+        default="",
+        description="Tracked-item color key when this pin belongs to a target",
+    )
+    pin_color: str = Field(
+        default="",
+        description="Hex pin color override for multi-target tracking",
+    )
 
 
 class MapMeta(BaseModel):

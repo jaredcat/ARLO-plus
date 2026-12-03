@@ -28,6 +28,7 @@ class OverlayPin:
     y: float
     category: str
     label: str = ""
+    color: str = ""  # hex override from multi-target tracking
 
 
 class InGameMapPins(QWidget):
@@ -35,7 +36,8 @@ class InGameMapPins(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._pins: list[tuple[float, float, str]] = []
+        self._pins: list[tuple[float, float, str, str]] = []
+        self._local: list[tuple[float, float, str, str]] = []
         self._last_key: tuple | None = None
         self._mapped = False
         apply_overlay_flags(self, click_through=True)
@@ -48,6 +50,7 @@ class InGameMapPins(QWidget):
 
     def hide(self) -> None:
         self._pins = []
+        self._local = []
         self._last_key = None
         self._mapped = False
         QWidget.hide(self)
@@ -63,8 +66,10 @@ class InGameMapPins(QWidget):
             return
 
         left, top, _right, _bottom = viewport_bbox
-        screen_pts = [(left + p.x, top + p.y, p.category) for p in pins]
-        key = tuple((round(x), round(y), c) for x, y, c in screen_pts)
+        screen_pts = [
+            (left + p.x, top + p.y, p.category, (p.color or "").lower()) for p in pins
+        ]
+        key = tuple((round(x), round(y), c, col) for x, y, c, col in screen_pts)
         if self._mapped and key == self._last_key:
             return
         self._last_key = key
@@ -81,7 +86,7 @@ class InGameMapPins(QWidget):
             QRect(min_x, min_y, max(1, max_x - min_x), max(1, max_y - min_y))
         )
         # Store positions relative to this widget for paintEvent.
-        self._local = [(x - min_x, y - min_y, c) for x, y, c in screen_pts]
+        self._local = [(x - min_x, y - min_y, c, col) for x, y, c, col in screen_pts]
         if not self._mapped:
             QWidget.show(self)
             self.raise_()
@@ -97,8 +102,9 @@ class InGameMapPins(QWidget):
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
         p.fillRect(self.rect(), Qt.GlobalColor.transparent)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-        for x, y, cat in getattr(self, "_local", []):
-            color = QColor(CATEGORY_COLORS.get(cat, "#ffffff"))
+        for x, y, cat, col in self._local:
+            hex_color = col or CATEGORY_COLORS.get(cat, "#ffffff")
+            color = QColor(hex_color)
             color.setAlpha(230)
             p.setBrush(color)
             p.setPen(QPen(QColor(17, 17, 17, 220), 1.5))
