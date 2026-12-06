@@ -211,9 +211,7 @@ def resolve_markers(
 
     def _absorb(chunk: list[MapMarker], budget: int) -> None:
         chunk = _on_basemap_filter(chunk, meta)
-        chunk = _category_post_filter(
-            chunk, state.categories, keep_loose=bool(targets)
-        )
+        chunk = _category_post_filter(chunk, state.categories, keep_loose=bool(targets))
         if state.locked_only:
             chunk = [m for m in chunk if m.behind_locked_door]
         # Prefer markers not already taken, then sample within budget.

@@ -10,9 +10,7 @@ from arc_helper.map_sync import MapSyncEngine
 
 def test_parse_and_split_active_upcoming(monkeypatch):
     now_ms = 1_000_000_000_000
-    monkeypatch.setattr(
-        "arc_helper.events_schedule.time.time", lambda: now_ms / 1000.0
-    )
+    monkeypatch.setattr("arc_helper.events_schedule.time.time", lambda: now_ms / 1000.0)
     payload = {
         "region": "europe",
         "cachedAt": now_ms,
@@ -60,9 +58,7 @@ def test_group_by_event_name_soonest_per_map(monkeypatch):
     from arc_helper.events_schedule import group_by_event_name
 
     now_ms = 1_700_000_000_000
-    monkeypatch.setattr(
-        "arc_helper.events_schedule.time.time", lambda: now_ms / 1000.0
-    )
+    monkeypatch.setattr("arc_helper.events_schedule.time.time", lambda: now_ms / 1000.0)
     payload = {
         "region": "north-america",
         "cachedAt": now_ms,
@@ -115,9 +111,7 @@ def test_topside_chrome_heuristics():
     assert MapSyncEngine._looks_like_topside_select("LOCATIONLISTNORTHAMERICA")
     assert MapSyncEngine._looks_like_topside_select("REGIONEUROPE")
     assert MapSyncEngine._looks_like_topside_select("MAPCONDITIONS")
-    assert MapSyncEngine._looks_like_topside_select(
-        "HARVESTERDAMSPACEPORTBURIEDCITY"
-    )
+    assert MapSyncEngine._looks_like_topside_select("HARVESTERDAMSPACEPORTBURIEDCITY")
     assert not MapSyncEngine._looks_like_topside_select("PLACEWAYPOINTZOOM")
     assert not MapSyncEngine._looks_like_topside_select("")
     assert not MapSyncEngine._looks_like_destinations_title("INVENTORY")
@@ -138,9 +132,12 @@ def test_identify_condition_and_schedule_map():
     from arc_helper.map_sync import identify_region_from_ocr
     from arc_helper.map_sync import schedule_map_label
 
-    assert identify_condition_from_ocr(
-        "SPACEPORT ELECTROMAGNETIC STORM SELECT DESTINATION"
-    ) == "Electromagnetic Storm"
+    assert (
+        identify_condition_from_ocr(
+            "SPACEPORT ELECTROMAGNETIC STORM SELECT DESTINATION"
+        )
+        == "Electromagnetic Storm"
+    )
     assert identify_map_from_ocr("DESTINATION STELLA MONTIS") == "stella-montis"
     assert schedule_map_label("spaceport", "Spaceport") == "Spaceport"
     assert schedule_map_label("dam", "") == "Dam"
@@ -193,7 +190,9 @@ def test_guess_events_region_from_timezone():
     assert guess_events_region_from_timezone("America/Los_Angeles") == "north-america"
     assert guess_events_region_from_timezone("America/New_York") == "north-america"
     assert guess_events_region_from_timezone("America/Sao_Paulo") == "brazil"
-    assert guess_events_region_from_timezone("America/Argentina/Buenos_Aires") == "brazil"
+    assert (
+        guess_events_region_from_timezone("America/Argentina/Buenos_Aires") == "brazil"
+    )
     assert guess_events_region_from_timezone("Europe/Berlin") == "europe"
     assert guess_events_region_from_timezone("Asia/Tokyo") == "east-asia"
     assert guess_events_region_from_timezone("Australia/Sydney") == "oceania"
@@ -210,9 +209,7 @@ def test_guess_events_region_from_timezone():
 
 def test_active_upcoming_filter_by_map(monkeypatch):
     now_ms = 2_000_000_000_000
-    monkeypatch.setattr(
-        "arc_helper.events_schedule.time.time", lambda: now_ms / 1000.0
-    )
+    monkeypatch.setattr("arc_helper.events_schedule.time.time", lambda: now_ms / 1000.0)
     payload = {
         "region": "north-america",
         "cachedAt": now_ms,

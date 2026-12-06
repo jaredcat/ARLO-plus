@@ -824,7 +824,9 @@ class MapSyncEngine:
             return True
         if re.search(r"(?:^|[^A-Z])ESTINATIONS(?:[^A-Z]|$)", text_compact):
             return True
-        return bool(re.search(r"(?:^|[^A-Z])DESTINAT[A-Z0-9]*S(?:[^A-Z]|$)", text_compact))
+        return bool(
+            re.search(r"(?:^|[^A-Z])DESTINAT[A-Z0-9]*S(?:[^A-Z]|$)", text_compact)
+        )
 
     @staticmethod
     def _looks_like_topside_select(text_compact: str) -> bool:
@@ -1087,8 +1089,8 @@ class MapSyncEngine:
                 processed_u = ocr.preprocess_for_ocr(img_u, invert=True, scale=1)
                 result_u = ocr.extract_text(processed_u, single_line=False)
                 upper_raw = (result_u.raw_text or result_u.text or "").strip()
-                map_id, map_label, condition = MapSyncEngine._parse_destinations_card_text(
-                    upper_raw
+                map_id, map_label, condition = (
+                    MapSyncEngine._parse_destinations_card_text(upper_raw)
                 )
                 if map_label or condition:
                     raw = upper_raw

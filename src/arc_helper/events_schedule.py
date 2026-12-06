@@ -283,7 +283,9 @@ def _write_disk_cache(payload: dict) -> None:
         logger.debug("events-schedule disk cache write failed: %s", e)
 
 
-def fetch_events_schedule(*, region: str | None = None, force: bool = False) -> ScheduleSnapshot | None:
+def fetch_events_schedule(
+    *, region: str | None = None, force: bool = False
+) -> ScheduleSnapshot | None:
     """Return cached schedule, refreshing from MetaForge when stale.
 
     Safe to call from a worker thread. Never raises for network errors.
@@ -312,7 +314,10 @@ def fetch_events_schedule(*, region: str | None = None, force: bool = False) -> 
     try:
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": f"ARLO/{APP_DIR.name}", "Accept": "application/json"},
+            headers={
+                "User-Agent": f"ARLO/{APP_DIR.name}",
+                "Accept": "application/json",
+            },
         )
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_S) as resp:
             raw = resp.read().decode("utf-8")
@@ -387,7 +392,11 @@ def events_for_map(
     if snap is None or not map_name:
         return []
     key = _map_key(map_name)
-    return [e for e in snap.events if _map_key(e.map_name) == key or key in _map_key(e.map_name)]
+    return [
+        e
+        for e in snap.events
+        if _map_key(e.map_name) == key or key in _map_key(e.map_name)
+    ]
 
 
 def active_and_upcoming(

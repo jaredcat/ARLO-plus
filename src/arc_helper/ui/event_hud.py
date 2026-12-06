@@ -123,12 +123,7 @@ class _EventsPanel(QWidget):
                 )
             group_w = max(group_w, w)
         map_block = (
-            accent
-            + self._scale(8)
-            + indent
-            + self._col_map
-            + gutter
-            + self._col_timer
+            accent + self._scale(8) + indent + self._col_map + gutter + self._col_timer
             if self._col_map or self._col_timer
             else 0
         )
@@ -284,8 +279,8 @@ class _EventsPanel(QWidget):
                 font.setBold(True)
                 painter.setFont(font)
                 painter.setPen(color)
-                name_w = inner_right - x - (
-                    self._col_timer + gutter if row.timer else 0
+                name_w = (
+                    inner_right - x - (self._col_timer + gutter if row.timer else 0)
                 )
                 painter.drawText(
                     QRect(x, y, max(1, name_w), lh),
@@ -360,9 +355,7 @@ class _EventsPanel(QWidget):
             painter.drawText(
                 QRect(x, y, map_w, lh),
                 int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                metrics.elidedText(
-                    row.map_name, Qt.TextElideMode.ElideRight, map_w
-                ),
+                metrics.elidedText(row.map_name, Qt.TextElideMode.ElideRight, map_w),
             )
             self._draw_timer(
                 painter,
@@ -492,9 +485,7 @@ class EventTimerHud(QWidget):
         exclude_map: str = "",
     ) -> int:
         if exclude_map:
-            events = [
-                e for e in events if not self._same_map(e.map_name, exclude_map)
-            ]
+            events = [e for e in events if not self._same_map(e.map_name, exclude_map)]
         groups = group_by_event_name(events, upcoming=upcoming)
         lines = 0
         for name, maps in groups:

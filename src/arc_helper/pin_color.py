@@ -56,9 +56,7 @@ def target_pin_color(
     step = (int.from_bytes(hashlib.sha1(raw.encode()).digest()[2:4], "big") % 7) + 3
     hue = preferred
     for i in range(_PALETTE_SIZE):
-        if all(
-            _hue_distance_deg(hue, t) >= _MIN_HUE_SEP_DEG for t in taken_hues
-        ):
+        if all(_hue_distance_deg(hue, t) >= _MIN_HUE_SEP_DEG for t in taken_hues):
             return _hsl_hex(hue), hue
         hue = (preferred + ((i + 1) * step) / _PALETTE_SIZE) % 1.0
     return _hsl_hex(preferred), preferred
