@@ -20,12 +20,12 @@ import time
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
-import gi
+import gi  # pyright: ignore[reportMissingImports]
 
 gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
-from gi.repository import Gio  # pyright: ignore[reportAttributeAccessIssue]  # GI stubs incomplete  # ruff: ignore[module-import-not-at-top-of-file]
-from gi.repository import GLib  # pyright: ignore[reportAttributeAccessIssue]  # GI stubs incomplete  # ruff: ignore[module-import-not-at-top-of-file]
+from gi.repository import Gio  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]  # GI stubs incomplete  # ruff: ignore[module-import-not-at-top-of-file]
+from gi.repository import GLib  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]  # GI stubs incomplete  # ruff: ignore[module-import-not-at-top-of-file]
 
 from arc_helper.config import logger  # ruff: ignore[module-import-not-at-top-of-file]
 

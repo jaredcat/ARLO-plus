@@ -6,6 +6,7 @@ import logging
 import math
 from threading import Thread
 from typing import TYPE_CHECKING
+from typing import cast
 
 from PIL import Image
 from PySide6.QtCore import QPointF
@@ -572,7 +573,8 @@ class MapWindow(QWidget):
         self.refresh_markers()
 
     def _remove_selected_track(self) -> None:
-        item = self._track_list.currentItem()
+        # PySide stubs omit ``| None``; runtime returns None with no selection.
+        item = cast("QListWidgetItem | None", self._track_list.currentItem())
         if item is None:
             return
         self._remove_track_item(item)

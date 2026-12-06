@@ -1061,8 +1061,6 @@ class MapSyncEngine:
             raise
         except Exception:  # ruff: ignore[blind-except]
             return DestinationsSelection(region=region)
-        if img is None:
-            return DestinationsSelection(region=region)
 
         processed = ocr.preprocess_for_ocr(img, invert=True, scale=1)
         result = ocr.extract_text(processed, single_line=False)

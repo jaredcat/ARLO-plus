@@ -34,13 +34,13 @@ import zlib
 from dataclasses import dataclass
 from dataclasses import field
 
-import gi
+import gi  # pyright: ignore[reportMissingImports]
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GstVideo", "1.0")
-from gi.repository import GLib  # pyright: ignore[reportAttributeAccessIssue]  # ruff: ignore[module-import-not-at-top-of-file]
-from gi.repository import Gst  # pyright: ignore[reportAttributeAccessIssue]  # ruff: ignore[module-import-not-at-top-of-file]
-from gi.repository import GstVideo  # pyright: ignore[reportAttributeAccessIssue]  # ruff: ignore[module-import-not-at-top-of-file]
+from gi.repository import GLib  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]  # ruff: ignore[module-import-not-at-top-of-file]
+from gi.repository import Gst  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]  # ruff: ignore[module-import-not-at-top-of-file]
+from gi.repository import GstVideo  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]  # ruff: ignore[module-import-not-at-top-of-file]
 
 from .portal import CURSOR_MODE_HIDDEN  # ruff: ignore[module-import-not-at-top-of-file]
 from .portal import CURSOR_MODE_METADATA  # ruff: ignore[module-import-not-at-top-of-file]

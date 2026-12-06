@@ -19,7 +19,7 @@ from arc_helper.map_sync import identify_map_from_ocr
         ("WAYPOINT", True),
         ("WAYPONT", True),
         ("WAYP0INT", True),
-        ("ZOOMPAN", True),
+        ("ZOOMPAN", False),  # Destinations also shows PAN/ZOOM alone
         ("SWITCHLAYER", True),
         ("ESCBACKSWITCHLAYER", True),
         ("INVENTORY", False),

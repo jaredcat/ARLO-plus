@@ -108,7 +108,7 @@ class EvdevKeyMonitor:
     RESCAN_INTERVAL_S = 5.0
 
     def __init__(self, key_name: str) -> None:
-        import evdev
+        import evdev  # pyright: ignore[reportMissingImports]
 
         code = evdev.ecodes.ecodes.get(key_name)
         if code is None:
@@ -123,7 +123,7 @@ class EvdevKeyMonitor:
         self._last_scan = 0.0
 
     def start(self) -> None:
-        import evdev
+        import evdev  # pyright: ignore[reportMissingImports]
 
         self._last_scan = time.monotonic()
         self.stop()
