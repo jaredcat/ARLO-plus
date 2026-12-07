@@ -186,7 +186,7 @@ Bandage,Use,2x Fabric,Quick Use consumable,250,5
 Bandaid Cheek (Face Style),Sell,,,,
 Bandaid Nose (Face Style),Sell,,,,
 Bandit (Backpack),Sell,,,,
-Banjo,Use,,Quick Use consumable,1000,1
+Banjo,Use,1x Steel Cable,Quick Use consumable,1000,1
 Banjo Blueprint,Keep,,"Learn, sell, or trade to other players",,1
 Banshee (Outfit),Sell,,,,
 Banshee Helmet (Scrappy Outfit),Sell,,,,
@@ -311,7 +311,7 @@ Bucket (Backpack Attachment),Sell,,,,
 Bucket (Scrappy Outfit),Sell,,,,
 Buff Rock (Scrappy Appearance),Sell,,,,
 Buh-bye! (Emote),Sell,,,,
-Bully Fragmenter,Keep until uses complete; recycle after,"1x ARC Alloy, 1x Explosive Compound","Workshop: Research Station 3 (6x); Quests: Bait Fetch Blast (1x); Research: Anvil Blueprint (5x); Quests: Bait, Fetch, Blast (1x)",5000,3
+Bully Fragmenter,Keep until uses complete; recycle after,"1x ARC Alloy, 1x Explosive Compound","Workshop: Research Station 3 (6x); Quests: Bait, Fetch, Blast (1x); Research: Anvil Blueprint (5x)",5000,3
 Bulwark Stencil,Sell,,,5000,1
 Buoy (Backpack Charm),Sell,,,,
 Bureau Ceiling Lamp,Sell,,,,
@@ -521,7 +521,7 @@ Embedded Blast Engineering,Sell,,,,1
 Emperor Beacon,Use,,Quick Use consumable,1000,3
 Emperor Gateway Conduit,Keep,,Unlocks locked areas,1000,1
 Emperor Gateway Conduit Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
-Emperor Modulator,Keep,,Workshop: Gunsmith 3 (1x),7000,1
+Emperor Modulator,Keep,,Workshop: Gunsmith 4 (1x) Gunsmith 3 (1x),7000,1
 Empty Wine Bottle,Sell,,,1000,5
 Empty Wine Bottle (Backpack Charm),Sell,,,,
 Empyrean Stencil,Sell,,,5000,1
@@ -718,7 +718,7 @@ Hand Drill,Keep,1x Mechanical Components,Workshop: Outpost Room 2 (3x),640,3
 Hand Signals (Emote),Sell,,,,
 Handheld Lamp (Backpack Charm),Sell,,,,
 Happy Jig (Emote),Sell,,,,
-Harmonica,Use,,Quick Use consumable,1000,1
+Harmonica,Use,4x Metal Parts,Quick Use consumable,1000,1
 Harmonica (Backpack Charm),Sell,,,,
 Hawker (Outfit),Sell,,,,
 Headphones,Crafting item,"7x Rubber Parts, 1x Speaker Component",Used in crafting,1000,3
@@ -855,7 +855,7 @@ Macrame (Outfit),Sell,,,,
 Maestro (Outfit),Sell,,,,
 Magazine Geometry 101,Sell,,,,1
 Magnet,Keep,2x Metal Parts,Topside Material - crafting ingredient,300,15
-Magnetic Accelerator,Keep,"1x Advanced Mechanical Components, 1x ARC Motion Core",Workshop: Gunsmith 3 (3x); Crafting: Dolabra (3x); Projects: Trophy Display 4 (10x),5500,3
+Magnetic Accelerator,Keep,"1x Advanced Mechanical Components, 1x ARC Motion Core",Workshop: Gunsmith 4 (3x) Gunsmith 3 (3x); Crafting: Dolabra (3x); Projects: Trophy Display 4 (10x),5500,3
 Magnetron,Keep until uses complete; recycle after,"1x Magnetic Accelerator, 1x Steel Spring",Quests: Snap And Salvage (1x),6000,3
 Mailbox (Backpack Attachment),Sell,,,,
 Major Aiva's Mementos,Keep until uses complete; sell after,,Quests: The Major’s Footlocker (1x),100,1
@@ -1048,7 +1048,7 @@ Purple Glam (Face Style),Sell,,,,
 Queen Reactor,Keep until uses complete; recycle after,"1x Magnetic Accelerator, 1x Power Rod","Quests: Nothing Gained (1x); Amplify: Aphelion Charged Burst (2x), Burletta Burst Fire (2x), Equalizer Ramping Damage (3x); Projects: Trophy Display 4 (3x)",11000,1
 Rabbit's Foot (Backpack Charm),Sell,,,,
 Rachetta (Outfit),Sell,,,,
-Radial Press,Keep,1x Advanced Mechanical Components,Workshop: Gunsmith 3 (3x),3000,3
+Radial Press,Keep,1x Advanced Mechanical Components,Workshop: Gunsmith 4 (3x) Gunsmith 3 (3x),3000,3
 Radio,Keep until uses complete; recycle after,"1x Sensors, 1x Speaker Component",Research: Trigger 'Nade Blueprint (2x),1000,3
 Radio (Backpack Charm),Sell,,,,
 Radio Mountaineer (Backpack),Sell,,,,
