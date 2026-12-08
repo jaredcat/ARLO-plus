@@ -107,6 +107,13 @@ def _category_post_filter(
     return out
 
 
+def _item_ref(catalog: MapCatalog, name: str) -> tuple[str, str] | None:
+    """``(item_id, canonical_name)`` when the catalog can resolve it."""
+    if not hasattr(catalog, "resolve_item_ref"):
+        return None
+    return catalog.resolve_item_ref(name, network=False)
+
+
 def _resolve_one_target(
     catalog: MapCatalog,
     map_id: str,
@@ -116,11 +123,7 @@ def _resolve_one_target(
     color: str,
     track_key: str,
 ) -> list[MapMarker]:
-    ref = (
-        catalog.resolve_item_ref(target, network=False)
-        if hasattr(catalog, "resolve_item_ref")
-        else None
-    )
+    ref = _item_ref(catalog, target)
     item_needle = ref[1] if ref else target
     markers = catalog.markers_for_item(map_id, item_needle, origin=origin, limit=None)
     return _tag_markers(markers, track_key=track_key, color=color)
@@ -133,11 +136,7 @@ def _resolve_free_text(
     origin: tuple[float, float] | None,
 ) -> list[MapMarker]:
     """One-off marker-name search (not a tracked target)."""
-    ref = (
-        catalog.resolve_item_ref(search, network=False)
-        if hasattr(catalog, "resolve_item_ref")
-        else None
-    )
+    ref = _item_ref(catalog, search)
     item_needle = ref[1] if ref else search
     markers = catalog.markers_for_item(map_id, item_needle, origin=origin, limit=None)
     seen = {m.id for m in markers}
@@ -153,6 +152,72 @@ def _resolve_free_text(
             seen.add(m.id)
             markers.append(m)
     return markers
+
+
+def _normalized_search(search: str) -> str | None:
+    text = (search or "").strip()
+    return text or None
+
+
+def _normalized_targets(targets: list[str]) -> list[str]:
+    return [t.strip() for t in targets if (t or "").strip()]
+
+
+def _target_color_plan(
+    catalog: MapCatalog,
+    targets: list[str],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Color key per target, and hex color per key."""
+    color_keys: list[str] = []
+    key_for_target: dict[str, str] = {}
+    for target in targets:
+        ref = _item_ref(catalog, target)
+        iid, cname = ref if ref is not None else (None, target)
+        color_key = target_color_key(iid, cname)
+        key_for_target[target] = color_key
+        if color_key not in color_keys:
+            color_keys.append(color_key)
+    return key_for_target, assign_target_colors(color_keys)
+
+
+def _checked_category_sample(
+    catalog: MapCatalog,
+    state: MapFilterState,
+    *,
+    origin: tuple[float, float] | None,
+    limit: int,
+    meta: MapMeta | None,
+) -> list[MapMarker]:
+    markers = catalog.query_markers(
+        state.map_id,
+        categories=state.categories or None,
+        behind_locked_only=state.locked_only,
+        origin=origin,
+        limit=None,
+    )
+    return _sample(_on_basemap_filter(markers, meta), limit)
+
+
+def _absorb_markers(
+    chunk: list[MapMarker],
+    *,
+    budget: int,
+    meta: MapMeta | None,
+    categories: set[str],
+    keep_loose: bool,
+    locked_only: bool,
+    seen: set[str],
+    out: list[MapMarker],
+) -> None:
+    """Keep on-basemap, category-matching pins and take up to ``budget`` new ids."""
+    chunk = _on_basemap_filter(chunk, meta)
+    chunk = _category_post_filter(chunk, categories, keep_loose=keep_loose)
+    if locked_only:
+        chunk = [m for m in chunk if m.behind_locked_door]
+    fresh = [m for m in chunk if m.id not in seen]
+    for marker in _sample(fresh, budget):
+        seen.add(marker.id)
+        out.append(marker)
 
 
 def resolve_markers(
@@ -172,69 +237,56 @@ def resolve_markers(
 
     With neither: a capped sample of the checked categories.
     """
-    map_id = state.map_id
-    search = (state.search or "").strip() or None
-    targets = [t.strip() for t in state.targets if (t or "").strip()]
+    search = _normalized_search(state.search)
+    targets = _normalized_targets(state.targets)
 
     if not search and not targets:
-        markers = catalog.query_markers(
-            map_id,
-            categories=state.categories or None,
-            behind_locked_only=state.locked_only,
-            origin=origin,
-            limit=None,
+        return _checked_category_sample(
+            catalog, state, origin=origin, limit=limit, meta=meta
         )
-        return _sample(_on_basemap_filter(markers, meta), limit)
 
     # Color assignment for tracked targets (deterministic + collision nudge).
-    color_keys: list[str] = []
-    key_for_target: dict[str, str] = {}
-    for t in targets:
-        ref = (
-            catalog.resolve_item_ref(t, network=False)
-            if hasattr(catalog, "resolve_item_ref")
-            else None
-        )
-        iid = ref[0] if ref else None
-        cname = ref[1] if ref else t
-        ck = target_color_key(iid, cname)
-        key_for_target[t] = ck
-        if ck not in color_keys:
-            color_keys.append(ck)
-    colors = assign_target_colors(color_keys)
-
-    # When both targets and free-text exist, free-text shares residual budget.
-    per_target = max(1, limit // max(1, len(targets))) if targets else 0
+    key_for_target, colors = _target_color_plan(catalog, targets)
+    per_target = max(1, limit // max(1, len(targets)))
 
     out: list[MapMarker] = []
     seen: set[str] = set()
-
-    def _absorb(chunk: list[MapMarker], budget: int) -> None:
-        chunk = _on_basemap_filter(chunk, meta)
-        chunk = _category_post_filter(chunk, state.categories, keep_loose=bool(targets))
-        if state.locked_only:
-            chunk = [m for m in chunk if m.behind_locked_door]
-        # Prefer markers not already taken, then sample within budget.
-        fresh = [m for m in chunk if m.id not in seen]
-        picked = _sample(fresh, budget)
-        for m in picked:
-            seen.add(m.id)
-            out.append(m)
-
-    for t in targets:
-        ck = key_for_target[t]
-        color = colors.get(ck, "#cc3099")
+    keep_loose = bool(targets)
+    for target in targets:
+        color_key = key_for_target[target]
         chunk = _resolve_one_target(
-            catalog, map_id, t, origin, color=color, track_key=ck
+            catalog,
+            state.map_id,
+            target,
+            origin,
+            color=colors.get(color_key, "#cc3099"),
+            track_key=color_key,
         )
-        _absorb(chunk, per_target)
+        _absorb_markers(
+            chunk,
+            budget=per_target,
+            meta=meta,
+            categories=state.categories,
+            keep_loose=keep_loose,
+            locked_only=state.locked_only,
+            seen=seen,
+            out=out,
+        )
 
     if search:
+        # When both targets and free-text exist, free-text shares residual budget.
+        # If only free-text (no targets), use the full limit.
         remaining = max(1, limit - len(out))
-        # If only free-text (no targets), use full limit; else residual.
         budget = limit if not targets else remaining
-        chunk = _resolve_free_text(catalog, map_id, search, origin)
-        # Free-text pins keep category colors (no track_key).
-        _absorb(chunk, budget)
+        _absorb_markers(
+            _resolve_free_text(catalog, state.map_id, search, origin),
+            budget=budget,
+            meta=meta,
+            categories=state.categories,
+            keep_loose=keep_loose,
+            locked_only=state.locked_only,
+            seen=seen,
+            out=out,
+        )
 
     return out[:limit]

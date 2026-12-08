@@ -8,6 +8,7 @@ import sqlite3
 from datetime import UTC
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel
 from pydantic import Field
@@ -1066,35 +1067,46 @@ class MapCatalog:
         return names[:limit]
 
     @staticmethod
+    def _row_mapping(row: sqlite3.Row) -> dict[str, Any]:
+        """Column name to value.
+
+        ``sqlite3.Row`` accepts names, but checkers treat it as a sequence, so a
+        string subscript is not a valid index.
+        """
+        return dict(zip(row.keys(), row, strict=True))
+
+    @staticmethod
     def _row_to_marker(row: sqlite3.Row) -> MapMarker:
+        data = MapCatalog._row_mapping(row)
         return MapMarker(
-            id=row["id"],
-            map_id=row["map_id"],
-            lat=float(row["lat"]),
-            lng=float(row["lng"]),
-            category=row["category"] or "",
-            subcategory=row["subcategory"] or "",
-            instance_name=row["instance_name"] or "",
-            loot_areas=row["loot_areas"] or "",
-            behind_locked_door=bool(row["behind_locked_door"]),
-            zlayers=int(row["zlayers"] or 0),
+            id=data["id"],
+            map_id=data["map_id"],
+            lat=float(data["lat"]),
+            lng=float(data["lng"]),
+            category=data["category"] or "",
+            subcategory=data["subcategory"] or "",
+            instance_name=data["instance_name"] or "",
+            loot_areas=data["loot_areas"] or "",
+            behind_locked_door=bool(data["behind_locked_door"]),
+            zlayers=int(data["zlayers"] or 0),
         )
 
     @staticmethod
     def _row_to_meta(row: sqlite3.Row) -> MapMeta:
-        mid = row["map_id"]
+        data = MapCatalog._row_mapping(row)
+        mid = data["map_id"]
         return MapMeta(
             map_id=mid,
-            display_name=row["display_name"] or map_display_name(mid),
-            lat_min=float(row["lat_min"] or 0),
-            lat_max=float(row["lat_max"] or 1),
-            lng_min=float(row["lng_min"] or 0),
-            lng_max=float(row["lng_max"] or 1),
-            marker_count=int(row["marker_count"] or 0),
-            overview_rel=row["overview_rel"] or "",
-            reference_rel=row["reference_rel"] or "",
-            ref_width=int(row["ref_width"] or 0),
-            ref_height=int(row["ref_height"] or 0),
+            display_name=data["display_name"] or map_display_name(mid),
+            lat_min=float(data["lat_min"] or 0),
+            lat_max=float(data["lat_max"] or 1),
+            lng_min=float(data["lng_min"] or 0),
+            lng_max=float(data["lng_max"] or 1),
+            marker_count=int(data["marker_count"] or 0),
+            overview_rel=data["overview_rel"] or "",
+            reference_rel=data["reference_rel"] or "",
+            ref_width=int(data["ref_width"] or 0),
+            ref_height=int(data["ref_height"] or 0),
         )
 
 

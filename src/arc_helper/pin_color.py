@@ -16,10 +16,14 @@ def _hsl_hex(h: float, s: float = 0.72, lightness: float = 0.58) -> str:
     return f"#{int(r * 255):02x}{int(g * 255):02x}{int(b * 255):02x}"
 
 
+def _pin_digest(key: str) -> bytes:
+    """Stable digest for hue selection. Not a security check."""
+    return hashlib.sha1(key.encode("utf-8"), usedforsecurity=False).digest()
+
+
 def _preferred_hue(key: str) -> float:
-    digest = hashlib.sha1(key.encode("utf-8")).digest()
     # Use first two bytes for a stable [0, 1) hue.
-    return int.from_bytes(digest[:2], "big") / 65536.0
+    return int.from_bytes(_pin_digest(key)[:2], "big") / 65536.0
 
 
 def _hue_distance_deg(a: float, b: float) -> float:
@@ -53,7 +57,7 @@ def target_pin_color(
     if not taken_hues:
         return _hsl_hex(preferred), preferred
 
-    step = (int.from_bytes(hashlib.sha1(raw.encode()).digest()[2:4], "big") % 7) + 3
+    step = (int.from_bytes(_pin_digest(raw)[2:4], "big") % 7) + 3
     hue = preferred
     for i in range(_PALETTE_SIZE):
         if all(_hue_distance_deg(hue, t) >= _MIN_HUE_SEP_DEG for t in taken_hues):

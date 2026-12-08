@@ -550,7 +550,7 @@ class MapWindow(QWidget):
         text = self._search.text().strip()
         if not text:
             return
-        canonical = text
+
         if self.catalog:
             ref = self.catalog.resolve_item_ref(text, network=False)
             if ref:

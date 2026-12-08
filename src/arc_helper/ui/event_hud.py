@@ -42,6 +42,28 @@ _BORDER = QColor(BORDER_COLOR)
 
 _MAX_FOCUS_UPCOMING = 8
 _PANEL_GAP = 10
+_ALIGN_LEFT_VC = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+
+
+def _split_timer_label(timer: str) -> tuple[str, str]:
+    """Split a focus timer into its word prefix and the digit clock."""
+    for tag in ("ends ", "in "):
+        if timer.startswith(tag):
+            return tag, timer[len(tag) :]
+    return "", timer
+
+
+@dataclass
+class _PaintGeom:
+    """Layout numbers shared by one panel paint."""
+
+    lh: int
+    pad_x: int
+    gutter: int
+    accent_w: int
+    indent: int
+    inner_right: int
+    y: int
 
 
 @dataclass(frozen=True)
@@ -192,6 +214,185 @@ class _EventsPanel(QWidget):
             )
             x += cell
 
+    def _paint_label(
+        self,
+        painter: QPainter,
+        text: str,
+        geom: _PaintGeom,
+        *,
+        bold: bool,
+        color: QColor,
+        tracking: bool = False,
+    ) -> None:
+        font = QFont(self.font())
+        if bold:
+            font.setBold(True)
+        if tracking:
+            font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.8)
+        painter.setFont(font)
+        painter.setPen(color)
+        painter.drawText(
+            geom.pad_x,
+            geom.y,
+            self.width() - geom.pad_x * 2,
+            geom.lh,
+            _ALIGN_LEFT_VC,
+            text,
+        )
+        painter.setFont(self.font())
+
+    def _paint_note(self, painter: QPainter, row: _HudRow, geom: _PaintGeom) -> None:
+        painter.setPen(_MUTED)
+        note_x = geom.pad_x + geom.accent_w + self._scale(8)
+        painter.drawText(
+            note_x,
+            geom.y,
+            self.width() - note_x - geom.pad_x,
+            geom.lh,
+            _ALIGN_LEFT_VC,
+            row.note,
+        )
+
+    def _paint_group_timer(
+        self, painter: QPainter, row: _HudRow, geom: _PaintGeom
+    ) -> None:
+        """Focus rows: ``ends`` / ``in`` then a flush-right digit block."""
+        prefix, clock = _split_timer_label(row.timer)
+        color = _TIMER_NEXT if row.upcoming else _TIMER_ACTIVE
+        if not prefix:
+            self._draw_timer(
+                painter,
+                right=geom.inner_right,
+                y=geom.y,
+                lh=geom.lh,
+                text=clock,
+                color=color,
+            )
+            return
+        font = self.timer_font()
+        metrics = QFontMetrics(font)
+        cell = max(metrics.horizontalAdvance(char) for char in string.digits)
+        clock_w = cell * len(clock)
+        label = prefix.rstrip()
+        gap = self._scale(6)
+        label_w = metrics.horizontalAdvance(label)
+        painter.setFont(font)
+        painter.setPen(color)
+        painter.drawText(
+            QRect(
+                geom.inner_right - clock_w - gap - label_w,
+                geom.y,
+                label_w,
+                geom.lh,
+            ),
+            _ALIGN_LEFT_VC,
+            label,
+        )
+        self._draw_timer(
+            painter,
+            right=geom.inner_right,
+            y=geom.y,
+            lh=geom.lh,
+            text=clock,
+            color=color,
+        )
+
+    def _paint_event_group(
+        self,
+        painter: QPainter,
+        row: _HudRow,
+        geom: _PaintGeom,
+        metrics: QFontMetrics,
+    ) -> None:
+        color = QColor(row.event_color or "#94a3b8")
+        if row.upcoming and not row.focus:
+            color = QColor(color)
+            color.setAlpha(230)
+        x = geom.pad_x
+        bar = QRect(x, geom.y + self._scale(1), geom.accent_w, geom.lh - self._scale(2))
+        painter.fillRect(bar, color)
+        x += geom.accent_w + self._scale(8)
+        font = QFont(self.font())
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(color)
+        timer_gutter = self._col_timer + geom.gutter if row.timer else 0
+        name_w = geom.inner_right - x - timer_gutter
+        painter.drawText(
+            QRect(x, geom.y, max(1, name_w), geom.lh),
+            _ALIGN_LEFT_VC,
+            metrics.elidedText(
+                row.event_name, Qt.TextElideMode.ElideRight, max(1, name_w)
+            ),
+        )
+        if row.timer:
+            self._paint_group_timer(painter, row, geom)
+        painter.setFont(self.font())
+
+    def _paint_map_line(
+        self,
+        painter: QPainter,
+        row: _HudRow,
+        geom: _PaintGeom,
+        metrics: QFontMetrics,
+    ) -> None:
+        x = geom.pad_x + geom.accent_w + self._scale(8) + geom.indent
+        painter.setPen(_DIM)
+        map_w = max(self._col_map, self._scale(40))
+        painter.drawText(
+            QRect(x, geom.y, map_w, geom.lh),
+            _ALIGN_LEFT_VC,
+            metrics.elidedText(row.map_name, Qt.TextElideMode.ElideRight, map_w),
+        )
+        self._draw_timer(
+            painter,
+            right=geom.inner_right,
+            y=geom.y,
+            lh=geom.lh,
+            text=row.timer,
+            color=_TIMER_NEXT if row.upcoming else _TIMER_ACTIVE,
+        )
+        painter.setFont(self.font())
+
+    def _paint_row(
+        self,
+        painter: QPainter,
+        row: _HudRow,
+        geom: _PaintGeom,
+        metrics: QFontMetrics,
+    ) -> int:
+        height = self._row_height(row, geom.lh)
+        if row.kind == "spacer":
+            return geom.y + height
+        if row.kind == "title":
+            self._paint_label(painter, row.note, geom, bold=True, color=_ACCENT)
+            return geom.y + height
+        if row.kind == "section":
+            color = _FOCUS if row.note.startswith("FOCUSED") else _HEADER
+            self._paint_label(
+                painter, row.note, geom, bold=True, color=color, tracking=True
+            )
+            return geom.y + height
+        if row.kind == "note":
+            self._paint_note(painter, row, geom)
+            return geom.y + height
+        if row.kind == "event_group":
+            self._paint_event_group(painter, row, geom, metrics)
+            return geom.y + height
+        self._paint_map_line(painter, row, geom, metrics)
+        return geom.y + height
+
+    def _paint_footer(self, painter: QPainter, geom: _PaintGeom) -> None:
+        painter.setPen(_MUTED)
+        painter.drawText(
+            geom.pad_x,
+            geom.y + self._scale(4),
+            self.width() - geom.pad_x * 2,
+            geom.lh,
+            _ALIGN_LEFT_VC,
+            self._footer,
+        )
+
     def paintEvent(self, _event: QPaintEvent) -> None:  # ruff: ignore[invalid-function-name]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, on=True)
@@ -205,180 +406,19 @@ class _EventsPanel(QWidget):
 
         painter.setFont(self.font())
         metrics = QFontMetrics(self.font())
-        lh = metrics.height()
-        pad_x = self._scale(12)
-        pad_y = self._scale(10)
-        gutter = self._scale(10)
-        accent_w = self._scale(3)
-        indent = self._scale(14)
-        y = pad_y
-        inner_right = self.width() - pad_x
-
+        geom = _PaintGeom(
+            lh=metrics.height(),
+            pad_x=self._scale(12),
+            gutter=self._scale(10),
+            accent_w=self._scale(3),
+            indent=self._scale(14),
+            inner_right=self.width() - self._scale(12),
+            y=self._scale(10),
+        )
         for row in self._rows:
-            h = self._row_height(row, lh)
-            if row.kind == "spacer":
-                y += h
-                continue
-            if row.kind == "title":
-                font = QFont(self.font())
-                font.setBold(True)
-                painter.setFont(font)
-                painter.setPen(_ACCENT)
-                painter.drawText(
-                    pad_x,
-                    y,
-                    self.width() - pad_x * 2,
-                    lh,
-                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                    row.note,
-                )
-                painter.setFont(self.font())
-                y += h
-                continue
-            if row.kind == "section":
-                font = QFont(self.font())
-                font.setBold(True)
-                font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.8)
-                painter.setFont(font)
-                painter.setPen(_FOCUS if row.note.startswith("FOCUSED") else _HEADER)
-                painter.drawText(
-                    pad_x,
-                    y,
-                    self.width() - pad_x * 2,
-                    lh,
-                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                    row.note,
-                )
-                painter.setFont(self.font())
-                y += h
-                continue
-            if row.kind == "note":
-                painter.setPen(_MUTED)
-                note_x = pad_x + accent_w + self._scale(8)
-                painter.drawText(
-                    note_x,
-                    y,
-                    self.width() - note_x - pad_x,
-                    lh,
-                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                    row.note,
-                )
-                y += h
-                continue
-
-            color = QColor(row.event_color or "#94a3b8")
-            if row.kind == "event_group":
-                if row.upcoming and not row.focus:
-                    color = QColor(color)
-                    color.setAlpha(230)
-                x = pad_x
-                bar = QRect(x, y + self._scale(1), accent_w, lh - self._scale(2))
-                painter.fillRect(bar, color)
-                x += accent_w + self._scale(8)
-                font = QFont(self.font())
-                font.setBold(True)
-                painter.setFont(font)
-                painter.setPen(color)
-                name_w = (
-                    inner_right - x - (self._col_timer + gutter if row.timer else 0)
-                )
-                painter.drawText(
-                    QRect(x, y, max(1, name_w), lh),
-                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                    metrics.elidedText(
-                        row.event_name, Qt.TextElideMode.ElideRight, max(1, name_w)
-                    ),
-                )
-                if row.timer:
-                    # Focus rows: "ends "|"in " + HH:MM:SS — draw prefix then
-                    # flush-right digit block so times share one right edge.
-                    prefix = ""
-                    clock = row.timer
-                    for tag in ("ends ", "in "):
-                        if row.timer.startswith(tag):
-                            prefix = tag
-                            clock = row.timer[len(tag) :]
-                            break
-                    color_t = _TIMER_NEXT if row.upcoming else _TIMER_ACTIVE
-                    if prefix:
-                        font_t = self.timer_font()
-                        tm = QFontMetrics(font_t)
-                        cell = max(tm.horizontalAdvance(c) for c in string.digits)
-                        clock_w = cell * len(clock)
-                        label = prefix.rstrip()
-                        gap = self._scale(6)
-                        label_w = tm.horizontalAdvance(label)
-                        painter.setFont(font_t)
-                        painter.setPen(color_t)
-                        painter.drawText(
-                            QRect(
-                                inner_right - clock_w - gap - label_w,
-                                y,
-                                label_w,
-                                lh,
-                            ),
-                            int(
-                                Qt.AlignmentFlag.AlignLeft
-                                | Qt.AlignmentFlag.AlignVCenter
-                            ),
-                            label,
-                        )
-                        self._draw_timer(
-                            painter,
-                            right=inner_right,
-                            y=y,
-                            lh=lh,
-                            text=clock,
-                            color=color_t,
-                        )
-                    else:
-                        self._draw_timer(
-                            painter,
-                            right=inner_right,
-                            y=y,
-                            lh=lh,
-                            text=clock,
-                            color=color_t,
-                        )
-                    painter.setFont(self.font())
-                else:
-                    painter.setFont(self.font())
-                y += h
-                continue
-
-            if row.upcoming:
-                color = QColor(color)
-                color.setAlpha(160)
-            x = pad_x + accent_w + self._scale(8) + indent
-            painter.setPen(_DIM)
-            map_w = max(self._col_map, self._scale(40))
-            painter.drawText(
-                QRect(x, y, map_w, lh),
-                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                metrics.elidedText(row.map_name, Qt.TextElideMode.ElideRight, map_w),
-            )
-            self._draw_timer(
-                painter,
-                right=inner_right,
-                y=y,
-                lh=lh,
-                text=row.timer,
-                color=_TIMER_NEXT if row.upcoming else _TIMER_ACTIVE,
-            )
-            painter.setFont(self.font())
-            y += h
-
+            geom.y = self._paint_row(painter, row, geom, metrics)
         if self._footer:
-            y += self._scale(4)
-            painter.setPen(_MUTED)
-            painter.drawText(
-                pad_x,
-                y,
-                self.width() - pad_x * 2,
-                lh,
-                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                self._footer,
-            )
+            self._paint_footer(painter, geom)
         painter.end()
 
 
@@ -517,6 +557,75 @@ class EventTimerHud(QWidget):
                 lines += 1
         return lines
 
+    @staticmethod
+    def _focus_event_row(event: ScheduleEvent, *, upcoming: bool) -> _HudRow:
+        if upcoming:
+            timer = f"in {format_countdown(event.seconds_to_start())}"
+        else:
+            timer = f"ends {format_countdown(event.seconds_to_end())}"
+        return _HudRow(
+            kind="event_group",
+            event_name=event.name,
+            timer=timer,
+            event_color=event_type_color(event.name),
+            upcoming=upcoming,
+            focus=True,
+        )
+
+    @staticmethod
+    def _condition_rank(event: ScheduleEvent, needle: str) -> tuple[int, int, str]:
+        hit = 0 if needle in event.name.lower() else 1
+        return (hit, event.start_ms, event.name)
+
+    def _prefer_card_condition(
+        self, events: list[ScheduleEvent]
+    ) -> list[ScheduleEvent]:
+        needle = (self._selection.condition_name or "").lower()
+        if not needle:
+            return list(events)
+        return sorted(events, key=lambda event: self._condition_rank(event, needle))
+
+    def _append_focus_active(
+        self, rows: list[_HudRow], active: list[ScheduleEvent]
+    ) -> list[ScheduleEvent]:
+        rows.append(_HudRow(kind="note", note="On now"))
+        ordered = self._prefer_card_condition(active)
+        if ordered:
+            rows.extend(
+                self._focus_event_row(event, upcoming=False) for event in ordered
+            )
+        else:
+            rows.append(_HudRow(kind="note", note="Nothing active"))
+        return ordered
+
+    def _note_if_condition_missing(
+        self,
+        rows: list[_HudRow],
+        active: list[ScheduleEvent],
+        upcoming: list[ScheduleEvent],
+    ) -> None:
+        condition = self._selection.condition_name
+        if not condition:
+            return
+        needle = condition.lower()
+        in_schedule = any(
+            needle in event.name.lower() for event in (*active, *upcoming)
+        )
+        if not in_schedule:
+            rows.append(_HudRow(kind="note", note=f"{condition} — not in next 12h"))
+
+    def _append_focus_upcoming(
+        self, rows: list[_HudRow], upcoming: list[ScheduleEvent]
+    ) -> None:
+        shown = 0
+        for event in upcoming:
+            if shown >= _MAX_FOCUS_UPCOMING:
+                break
+            rows.append(self._focus_event_row(event, upcoming=True))
+            shown += 1
+        if shown == 0:
+            rows.append(_HudRow(kind="note", note="Nothing in the next 12h"))
+
     def _rebuild_focus(self, rows: list[_HudRow]) -> None:
         sel = self._selection
         if not sel.has_selection:
@@ -534,63 +643,11 @@ class EventTimerHud(QWidget):
             map_name=focus_map,
             upcoming_within_s=UPCOMING_WINDOW_S,
         )
-
-        def _focus_event(e: ScheduleEvent, *, upcoming: bool) -> _HudRow:
-            if upcoming:
-                timer = f"in {format_countdown(e.seconds_to_start())}"
-            else:
-                timer = f"ends {format_countdown(e.seconds_to_end())}"
-            return _HudRow(
-                kind="event_group",
-                event_name=e.name,
-                timer=timer,
-                event_color=event_type_color(e.name),
-                upcoming=upcoming,
-                focus=True,
-            )
-
-        def _prefer_card_condition(
-            events: list[ScheduleEvent],
-        ) -> list[ScheduleEvent]:
-            needle = (sel.condition_name or "").lower()
-            if not needle:
-                return list(events)
-
-            def sort_key(e: ScheduleEvent) -> tuple[int, int, str]:
-                hit = 0 if needle in e.name.lower() else 1
-                return (hit, e.start_ms, e.name)
-
-            return sorted(events, key=sort_key)
-
-        rows.append(_HudRow(kind="note", note="On now"))
-        active_ordered = _prefer_card_condition(active)
-        if active_ordered:
-            rows.extend(_focus_event(e, upcoming=False) for e in active_ordered)
-        else:
-            rows.append(_HudRow(kind="note", note="Nothing active"))
-
+        active_ordered = self._append_focus_active(rows, active)
         rows.append(_HudRow(kind="note", note="Up next on this map"))
-        upcoming_ordered = _prefer_card_condition(upcoming)
-        if sel.condition_name:
-            needle = sel.condition_name.lower()
-            in_sched = any(
-                needle in e.name.lower() for e in (*active_ordered, *upcoming_ordered)
-            )
-            if not in_sched:
-                rows.append(
-                    _HudRow(
-                        kind="note",
-                        note=f"{sel.condition_name} — not in next 12h",
-                    )
-                )
-        shown = 0
-        for e in upcoming_ordered:
-            if shown >= _MAX_FOCUS_UPCOMING:
-                break
-            rows.append(_focus_event(e, upcoming=True))
-            shown += 1
-        if shown == 0:
-            rows.append(_HudRow(kind="note", note="Nothing in the next 12h"))
+        upcoming_ordered = self._prefer_card_condition(upcoming)
+        self._note_if_condition_missing(rows, active_ordered, upcoming_ordered)
+        self._append_focus_upcoming(rows, upcoming_ordered)
 
     def _measure_columns(self, rows: list[_HudRow]) -> tuple[int, int]:
         metrics = QFontMetrics(self._now.font())
@@ -614,18 +671,61 @@ class EventTimerHud(QWidget):
         map_cap = metrics.horizontalAdvance("Stella MontisXX")
         return (min(map_w, map_cap) if map_w else 0, timer_w)
 
-    def _rebuild(self) -> None:
-        focus_rows: list[_HudRow] = []
-        now_rows: list[_HudRow] = []
-        next_rows: list[_HudRow] = []
-
-        if self._snap:
+    def _region_label(self) -> str:
+        if self._snap is not None:
             region = self._snap.region
         else:
             from arc_helper.events_schedule import resolve_events_region
 
             region = resolve_events_region()
-        region_label = region.replace("-", " ")
+        return region.replace("-", " ")
+
+    def _append_window_rows(
+        self,
+        rows: list[_HudRow],
+        events: list[ScheduleEvent],
+        *,
+        upcoming: bool,
+        exclude_map: str,
+        empty_note: str,
+    ) -> None:
+        if not events:
+            rows.append(_HudRow(kind="note", note=empty_note))
+            return
+        if (
+            self._append_grouped(
+                rows, events, upcoming=upcoming, exclude_map=exclude_map
+            )
+            == 0
+        ):
+            rows.append(_HudRow(kind="note", note="Only on focused map"))
+
+    def _place_panels(self, *, show_focus: bool, shared_w: int) -> None:
+        gap = self._scale(_PANEL_GAP)
+        y = self._hud_y
+        if show_focus:
+            self._focus.setFixedWidth(shared_w)
+            self._focus.move(self._hud_x, y)
+            if not self._focus.isVisible():
+                QWidget.show(self._focus)
+                self._focus.raise_()
+                make_click_through(self._focus)
+            y += self._focus.height() + gap
+        else:
+            self._focus.hide()
+
+        self._now.setFixedWidth(shared_w)
+        self._now.move(self._hud_x, y)
+        y += self._now.height() + gap
+        self._next.setFixedWidth(shared_w)
+        self._next.move(self._hud_x, y)
+
+    def _rebuild(self) -> None:
+        focus_rows: list[_HudRow] = []
+        now_rows: list[_HudRow] = []
+        next_rows: list[_HudRow] = []
+
+        region_label = self._region_label()
         self._rebuild_focus(focus_rows)
 
         focus_map = self._focus_map_label()
@@ -639,29 +739,23 @@ class EventTimerHud(QWidget):
                 _HudRow(kind="section", note="ACTIVE"),
             )
         )
-        if active:
-            if (
-                self._append_grouped(
-                    now_rows, active, upcoming=False, exclude_map=focus_map
-                )
-                == 0
-            ):
-                now_rows.append(_HudRow(kind="note", note="Only on focused map"))
-        else:
-            now_rows.append(_HudRow(kind="note", note="None right now"))
+        self._append_window_rows(
+            now_rows,
+            active,
+            upcoming=False,
+            exclude_map=focus_map,
+            empty_note="None right now",
+        )
 
         hours = max(1, int(UPCOMING_WINDOW_S // 3600))
         next_rows.append(_HudRow(kind="section", note=f"NEXT · {hours}H"))
-        if upcoming:
-            if (
-                self._append_grouped(
-                    next_rows, upcoming, upcoming=True, exclude_map=focus_map
-                )
-                == 0
-            ):
-                next_rows.append(_HudRow(kind="note", note="Only on focused map"))
-        else:
-            next_rows.append(_HudRow(kind="note", note="None in the next 12h"))
+        self._append_window_rows(
+            next_rows,
+            upcoming,
+            upcoming=True,
+            exclude_map=focus_map,
+            empty_note="None in the next 12h",
+        )
 
         all_rows = focus_rows + now_rows + next_rows
         col_map, col_timer = self._measure_columns(all_rows)
@@ -696,22 +790,4 @@ class EventTimerHud(QWidget):
             widths.append(self._focus.width())
         shared_w = max(widths)
         self._locked_width = shared_w
-
-        gap = self._scale(_PANEL_GAP)
-        y = self._hud_y
-        if show_focus:
-            self._focus.setFixedWidth(shared_w)
-            self._focus.move(self._hud_x, y)
-            if not self._focus.isVisible():
-                QWidget.show(self._focus)
-                self._focus.raise_()
-                make_click_through(self._focus)
-            y += self._focus.height() + gap
-        else:
-            self._focus.hide()
-
-        self._now.setFixedWidth(shared_w)
-        self._now.move(self._hud_x, y)
-        y += self._now.height() + gap
-        self._next.setFixedWidth(shared_w)
-        self._next.move(self._hud_x, y)
+        self._place_panels(show_focus=show_focus, shared_w=shared_w)

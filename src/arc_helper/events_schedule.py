@@ -147,30 +147,51 @@ def local_timezone_key() -> str:
     return ""
 
 
+def _region_for_tz_key(key: str) -> str | None:
+    """First matching IANA prefix, or None when the key is unknown."""
+    for needle, region in _TZ_REGION_RULES:
+        if key == needle or key.startswith(needle):
+            return region
+    return None
+
+
+def _region_from_utc_offset(hours: float) -> str:
+    """MetaForge region for a UTC offset in hours."""
+    if _TZ_OFFSET_NA_WEST <= hours < _TZ_OFFSET_BRAZIL:
+        return "north-america"
+    if _TZ_OFFSET_BRAZIL <= hours < _TZ_OFFSET_EUROPE:
+        return "brazil"
+    if _TZ_OFFSET_EUROPE <= hours < _TZ_OFFSET_ASIA:
+        return "europe"
+    if _TZ_OFFSET_ASIA <= hours < _TZ_OFFSET_OCEANIA:
+        return "east-asia"
+    return "oceania"
+
+
+def _local_utc_offset_hours() -> float | None:
+    """Host UTC offset in hours, or None when it cannot be read."""
+    try:
+        offset = datetime.now().astimezone().utcoffset()
+    except Exception as e:  # ruff: ignore[blind-except]
+        logger.debug("timezone offset fallback failed: %s", e)
+        return None
+    if offset is None:
+        return None
+    return offset.total_seconds() / 3600.0
+
+
 def guess_events_region_from_timezone(tz_key: str | None = None) -> str:
     """Map host timezone → MetaForge events-schedule region slug."""
     key = (tz_key if tz_key is not None else local_timezone_key()).strip()
     if key:
-        for needle, region in _TZ_REGION_RULES:
-            if key == needle or key.startswith(needle):
-                return region
+        region = _region_for_tz_key(key)
+        if region is not None:
+            return region
     # Offset-only fallback when the zone has no IANA key (rare).
-    try:
-        offset_h = datetime.now().astimezone().utcoffset()
-        if offset_h is not None:
-            hours = offset_h.total_seconds() / 3600.0
-            if _TZ_OFFSET_NA_WEST <= hours < _TZ_OFFSET_BRAZIL:
-                return "north-america"
-            if _TZ_OFFSET_BRAZIL <= hours < _TZ_OFFSET_EUROPE:
-                return "brazil"
-            if _TZ_OFFSET_EUROPE <= hours < _TZ_OFFSET_ASIA:
-                return "europe"
-            if _TZ_OFFSET_ASIA <= hours < _TZ_OFFSET_OCEANIA:
-                return "east-asia"
-            return "oceania"
-    except Exception as e:  # ruff: ignore[blind-except]
-        logger.debug("timezone offset fallback failed: %s", e)
-    return "north-america"
+    hours = _local_utc_offset_hours()
+    if hours is None:
+        return "north-america"
+    return _region_from_utc_offset(hours)
 
 
 def resolve_events_region(explicit: str | None = None) -> str:
@@ -262,7 +283,7 @@ def _load_disk_cache() -> ScheduleSnapshot | None:
         if not isinstance(payload, dict):
             return None
         snap = _parse_payload(payload)
-    except (OSError, json.JSONDecodeError, TypeError, ValueError) as e:
+    except (OSError, TypeError, ValueError) as e:
         logger.debug("events-schedule disk cache unreadable: %s", e)
         return None
     # Prefer mtime as fetched_at when present.
@@ -283,34 +304,53 @@ def _write_disk_cache(payload: dict) -> None:
         logger.debug("events-schedule disk cache write failed: %s", e)
 
 
-def fetch_events_schedule(
-    *, region: str | None = None, force: bool = False
-) -> ScheduleSnapshot | None:
-    """Return cached schedule, refreshing from MetaForge when stale.
+def _memory_schedule_is_fresh(region: str, *, force: bool) -> ScheduleSnapshot | None:
+    """In-memory snapshot for ``region`` when it is still inside the refresh window."""
+    if _cache is None or _cache.region != region:
+        return None
+    age = time.time() - _cache.fetched_at
+    if force or age >= REFRESH_INTERVAL_S:
+        return None
+    return _cache
 
-    Safe to call from a worker thread. Never raises for network errors.
+
+def _adopt_disk_schedule(region: str, *, force: bool) -> ScheduleSnapshot | None:
+    """Store a same-region disk snapshot. Return it only when it is still fresh."""
+    global _cache  # ruff: ignore[global-statement]
+    disk = _load_disk_cache()
+    if disk is None or disk.region != region:
+        return None
+    _cache = disk
+    if force or time.time() - disk.fetched_at >= REFRESH_INTERVAL_S:
+        return None
+    return disk
+
+
+def _cached_schedule(
+    region: str, *, force: bool
+) -> tuple[bool, ScheduleSnapshot | None]:
+    """Under the lock: ``(True, snap)`` to return, else a fetch has been started.
+
+    ``snap`` may be None when another fetch is already in flight.
     """
-    # Process-wide schedule cache (same pattern as screen backend singleton).
-    global _cache, _inflight  # ruff: ignore[global-statement]
-    region = resolve_events_region(region)
+    global _inflight  # ruff: ignore[global-statement]
+    fresh = _memory_schedule_is_fresh(region, force=force)
+    if fresh is not None:
+        return True, fresh
+    # Disk is only a seed when nothing is in memory yet.
+    if _cache is None:
+        disk = _adopt_disk_schedule(region, force=force)
+        if disk is not None:
+            return True, disk
+    if _inflight and not force:
+        return True, _cache
+    _inflight = True
+    return False, None
 
-    with _lock:
-        if _cache is not None and _cache.region == region:
-            age = time.time() - _cache.fetched_at
-            if not force and age < REFRESH_INTERVAL_S:
-                return _cache
-        elif _cache is None:
-            disk = _load_disk_cache()
-            if disk is not None and disk.region == region:
-                _cache = disk
-                if not force and time.time() - disk.fetched_at < REFRESH_INTERVAL_S:
-                    return disk
-        if _inflight and not force:
-            return _cache
-        _inflight = True
 
+def _download_events_schedule(region: str) -> dict | None:
+    """GET the MetaForge schedule. None on network or parse failure."""
     url = f"{METAFORGE_EVENTS_URL}?{urllib.parse.urlencode({'region': region})}"
-    payload: dict | None = None
     try:
         req = urllib.request.Request(
             url,
@@ -323,11 +363,30 @@ def fetch_events_schedule(
             raw = resp.read().decode("utf-8")
         data = json.loads(raw)
         if isinstance(data, dict):
-            payload = data
             _write_disk_cache(data)
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as e:
+            return data
+    except (json.JSONDecodeError, OSError) as e:
         logger.warning("events-schedule fetch failed: %s", e)
+    return None
 
+
+def fetch_events_schedule(
+    *, region: str | None = None, force: bool = False
+) -> ScheduleSnapshot | None:
+    """Return cached schedule, refreshing from MetaForge when stale.
+
+    Safe to call from a worker thread. Never raises for network errors.
+    """
+    # Process-wide schedule cache (same pattern as screen backend singleton).
+    global _cache, _inflight  # ruff: ignore[global-statement]
+    region = resolve_events_region(region)
+
+    with _lock:
+        ready, cached = _cached_schedule(region, force=force)
+        if ready:
+            return cached
+
+    payload = _download_events_schedule(region)
     with _lock:
         _inflight = False
         if payload is not None:

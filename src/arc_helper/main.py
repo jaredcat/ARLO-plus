@@ -295,12 +295,10 @@ class Scanner:
                 # Brief hold for card open/close animation — not for corkboard
                 # false positives (those never set has_selection once chrome-gated).
                 if (
-                    self._destinations_selection_last is not None
-                    and self._destinations_selection_miss
-                    < _DESTINATIONS_SELECTION_MISS_LIMIT
+                    self._destinations_selection_last is None
+                    or self._destinations_selection_miss
+                    >= _DESTINATIONS_SELECTION_MISS_LIMIT
                 ):
-                    pass
-                else:
                     self._destinations_selection_last = None
                     self.ui_queue.put(("destinations_selection", selection))
         except FrameUnavailableError:
@@ -321,6 +319,114 @@ class Scanner:
         logger.info("Topside select closed - hiding event HUD")
         self.ui_queue.put(("topside_mode", False))
 
+    def _idle_topside_tick(self, idle_interval: float) -> bool:
+        """Handle Destinations for this idle tick. True when the tick is done.
+
+        Checked before in-raid MAP: both screens can show PAN/ZOOM. Fixed chrome
+        crops only (title / LOCATION LIST). Latched mode uses the title probe.
+        """
+        topside_open = MapSyncEngine.detect_topside_select(
+            quick=self._topside_idle_active
+        )
+        if topside_open:
+            if self._map_idle_active:
+                self._map_idle_active = False
+                self._map_open_miss_streak = 0
+                self.ui_queue.put(("map_mode", False))
+            self._topside_miss_streak = 0
+            self._stay_in_topside_mode(idle_interval=idle_interval)
+            return True
+        if not self._topside_idle_active:
+            return False
+
+        self._topside_miss_streak += 1
+        if self._topside_miss_streak < _TOPSIDE_OPEN_MISS_LIMIT:
+            # Still treat as open — keep focus OCR going through title misses.
+            self._stay_in_topside_mode(idle_interval=idle_interval)
+            return True
+        self._leave_topside_if_needed()
+        self._update_status("scanning")
+        time.sleep(min(_TOPSIDE_OPEN_POLL_S, idle_interval))
+        self.stats.trigger_scans += 1
+        return True
+
+    def _idle_map_tick(self, idle_interval: float) -> bool:
+        """Handle in-raid MAP chrome. True when the tick is done.
+
+        Wins over the always-visible INVENTORY tab. A latched map stays open
+        through flaky misses; viewport registration never reaches this path.
+        """
+        if MapSyncEngine.detect_map_open():
+            self._leave_topside_if_needed()
+            self._map_open_miss_streak = 0
+            self._stay_in_map_mode(idle_interval=idle_interval)
+            return True
+        if not self._map_idle_active:
+            return False
+
+        self._map_open_miss_streak += 1
+        if self._map_open_miss_streak < _MAP_OPEN_MISS_LIMIT:
+            self._stay_in_map_mode(idle_interval=idle_interval)
+            return True
+        self._map_idle_active = False
+        self._map_open_miss_streak = 0
+        logger.info("MAP UI closed - hiding in-game pins")
+        self.ui_queue.put(("map_mode", False))
+        self._update_status("scanning")
+        # Same tick: don't treat the inactive INVENTORY tab as a new
+        # inventory open. Next idle probe can enter inventory if still open.
+        time.sleep(min(_MAP_OPEN_POLL_S, idle_interval))
+        self.stats.trigger_scans += 1
+        return True
+
+    def _idle_inventory_tick(
+        self,
+        *,
+        hotkey_now: bool,
+        ocr: OCREngine,
+        settings: Settings,
+        idle_interval: float,
+    ) -> bool:
+        """Probe the hotkey or INVENTORY tab. Always returns False."""
+        self.ui_queue.put(("map_mode", False))
+        self._update_status("scanning")
+        if hotkey_now:
+            self._activate_hotkey_scan()
+        else:
+            self._activate_inventory_trigger(ocr, settings, idle_interval)
+        self.stats.trigger_scans += 1
+        return False
+
+    def _activate_hotkey_scan(self) -> None:
+        self._hotkey_override = True
+        self._in_raid = False
+        self.state = ScannerState.ACTIVE
+        self._trigger_miss_streak = 0
+        self._set_capture_live(enabled=True)
+        self._update_status("hotkey")
+        logger.info("Hotkey override - activating tooltip scanner")
+
+    def _activate_inventory_trigger(
+        self, ocr: OCREngine, settings: Settings, idle_interval: float
+    ) -> None:
+        trigger_idx = ocr.check_trigger_which(
+            [settings.trigger_region, settings.trigger_region2]
+        )
+        if trigger_idx is None:
+            self._set_capture_live(enabled=False)
+            time.sleep(idle_interval)
+            return
+        # Map chrome already checked above; inventory word alone is OK.
+        self._leave_topside_if_needed()
+        self._hotkey_override = False
+        self._in_raid = trigger_idx == 1  # region2 = in-raid
+        self.state = ScannerState.ACTIVE
+        self._trigger_miss_streak = 0
+        self._set_capture_live(enabled=True)
+        self._update_status("active")
+        context = "in-raid" if self._in_raid else "menu"
+        logger.info("INVENTORY detected (%s) - activating tooltip scanner", context)
+
     def _idle_phase(
         self, *, hotkey_now: bool, ocr: OCREngine, settings: Settings
     ) -> bool:
@@ -334,92 +440,16 @@ class Scanner:
         - Pin "no match" / failed ORB register never changes this decision
         """
         idle_interval = settings.scan.idle_scan_interval
-
-        # --- Destinations (topside) before in-raid MAP: both can show PAN/ZOOM. ---
-        # Fixed chrome crops only (title / LOCATION LIST). Latched: title-only.
-        topside_open = MapSyncEngine.detect_topside_select(
-            quick=self._topside_idle_active
+        if self._idle_topside_tick(idle_interval):
+            return True
+        if self._idle_map_tick(idle_interval):
+            return True
+        return self._idle_inventory_tick(
+            hotkey_now=hotkey_now,
+            ocr=ocr,
+            settings=settings,
+            idle_interval=idle_interval,
         )
-        if topside_open:
-            if self._map_idle_active:
-                self._map_idle_active = False
-                self._map_open_miss_streak = 0
-                self.ui_queue.put(("map_mode", False))
-            self._topside_miss_streak = 0
-            self._stay_in_topside_mode(idle_interval=idle_interval)
-            return True
-
-        if self._topside_idle_active:
-            self._topside_miss_streak += 1
-            if self._topside_miss_streak < _TOPSIDE_OPEN_MISS_LIMIT:
-                # Still treat as open — keep focus OCR going through title misses.
-                self._stay_in_topside_mode(idle_interval=idle_interval)
-                return True
-            self._leave_topside_if_needed()
-            self._update_status("scanning")
-            time.sleep(min(_TOPSIDE_OPEN_POLL_S, idle_interval))
-            self.stats.trigger_scans += 1
-            return True
-
-        # --- In-raid Map UI (chrome). Wins over the always-visible INVENTORY tab. ---
-        if MapSyncEngine.detect_map_open():
-            self._leave_topside_if_needed()
-            self._map_open_miss_streak = 0
-            self._stay_in_map_mode(idle_interval=idle_interval)
-            return True
-
-        if self._map_idle_active:
-            # Still believe map is open until chrome is gone for several probes.
-            # Do not fall through to inventory on a flaky miss — and never
-            # because viewport registration failed (that path never gets here).
-            self._map_open_miss_streak += 1
-            if self._map_open_miss_streak < _MAP_OPEN_MISS_LIMIT:
-                self._stay_in_map_mode(idle_interval=idle_interval)
-                return True
-            self._map_idle_active = False
-            self._map_open_miss_streak = 0
-            logger.info("MAP UI closed - hiding in-game pins")
-            self.ui_queue.put(("map_mode", False))
-            self._update_status("scanning")
-            # Same tick: don't treat the inactive INVENTORY tab as a new
-            # inventory open. Next idle probe can enter inventory if still open.
-            time.sleep(min(_MAP_OPEN_POLL_S, idle_interval))
-            self.stats.trigger_scans += 1
-            return True
-
-        self.ui_queue.put(("map_mode", False))
-        self._update_status("scanning")
-
-        if hotkey_now:
-            self._hotkey_override = True
-            self._in_raid = False
-            self.state = ScannerState.ACTIVE
-            self._trigger_miss_streak = 0
-            self._set_capture_live(enabled=True)
-            self._update_status("hotkey")
-            logger.info("Hotkey override - activating tooltip scanner")
-        else:
-            trigger_idx = ocr.check_trigger_which(
-                [settings.trigger_region, settings.trigger_region2]
-            )
-            if trigger_idx is not None:
-                # Map chrome already checked above; inventory word alone is OK.
-                self._leave_topside_if_needed()
-                self._hotkey_override = False
-                self._in_raid = trigger_idx == 1  # region2 = in-raid
-                self.state = ScannerState.ACTIVE
-                self._trigger_miss_streak = 0
-                self._set_capture_live(enabled=True)
-                self._update_status("active")
-                context = "in-raid" if self._in_raid else "menu"
-                logger.info(
-                    "INVENTORY detected (%s) - activating tooltip scanner", context
-                )
-            else:
-                self._set_capture_live(enabled=False)
-                time.sleep(idle_interval)
-        self.stats.trigger_scans += 1
-        return False
 
     def _active_check_exit(
         self, *, hotkey_now: bool, ocr: OCREngine, settings: Settings
