@@ -151,6 +151,17 @@ def _is_contained_hit(target: str, ck: str) -> bool:
     )
 
 
+def _row_name(row: sqlite3.Row) -> str:
+    """Catalog ``name`` column.
+
+    ``sqlite3.Row`` accepts column names, but checkers treat it as a sequence,
+    so a string subscript is not a valid index.
+    """
+    values = dict(zip(row.keys(), row, strict=True))
+    name = values["name"]
+    return name if isinstance(name, str) else ""
+
+
 def _classify_ocr_row(
     row: sqlite3.Row,
     target: str,
@@ -162,13 +173,14 @@ def _classify_ocr_row(
     contained_hits: list,
 ) -> None:
     """Bucket one catalog row into the appropriate hit list."""
-    ck = _match_key(row["name"])
+    name = _row_name(row)
+    ck = _match_key(name)
     if not ck:
         return
     if ck == target:
         exact.append(row)
         return
-    if _ocr_fold_key(row["name"]) == folded:
+    if _ocr_fold_key(name) == folded:
         folded_hits.append(row)
         return
     if _is_prefix_hit(target, ck):
@@ -186,21 +198,22 @@ def _fuzzy_best(
     best: sqlite3.Row | None = None
     best_ratio = 0.0
     for row in rows:
-        ck = _match_key(row["name"])
+        name = _row_name(row)
+        ck = _match_key(name)
         if not ck:
             continue
         if (ck.startswith(target) or target.startswith(ck)) and ck != target:
             continue
         ratio = max(
             difflib.SequenceMatcher(None, target, ck).ratio(),
-            difflib.SequenceMatcher(None, folded, _ocr_fold_key(row["name"])).ratio(),
+            difflib.SequenceMatcher(None, folded, _ocr_fold_key(name)).ratio(),
         )
         if ratio > best_ratio:
             best_ratio = ratio
             best = row
     if best is None:
         return None
-    best_len = len(_match_key(best["name"]))
+    best_len = len(_match_key(_row_name(best)))
     cutoff = 0.82 if min(len(target), best_len) >= _LONG_KEY_MIN_LEN else 0.9
     return best if best_ratio >= cutoff else None
 
@@ -246,10 +259,11 @@ def _window_match(
     best_ratio = 0.0
     second = 0.0
     for row in rows:
-        ck = _match_key(row["name"])
+        name = _row_name(row)
+        ck = _match_key(name)
         if len(ck) < _MIN_WINDOW_LEN:
             continue
-        fk = _ocr_fold_key(row["name"])
+        fk = _ocr_fold_key(name)
         if grams.isdisjoint(_char_grams(ck)) and grams.isdisjoint(_char_grams(fk)):
             continue
         ratio = max(_window_ratio(target, ck), _window_ratio(folded, fk))
@@ -268,10 +282,15 @@ def _window_match(
     return best_row
 
 
+def _name_sort_key(row: sqlite3.Row) -> tuple[int, int, str]:
+    name = _row_name(row)
+    return (len(_match_key(name)), len(name), name)
+
+
 def _shortest_in_group(group: list[sqlite3.Row]) -> sqlite3.Row | None:
     if not group:
         return None
-    group.sort(key=lambda r: (len(_match_key(r["name"])), len(r["name"]), r["name"]))
+    group.sort(key=_name_sort_key)
     return group[0]
 
 
@@ -594,14 +613,19 @@ class Database:
 
     @staticmethod
     def _row_to_item(row: sqlite3.Row) -> Item:
-        """Convert database row to Item model."""
+        """Convert database row to Item model.
+
+        ``sqlite3.Row`` accepts column names, but checkers treat it as a
+        sequence, so a string subscript is not a valid index.
+        """
+        values = dict(zip(row.keys(), row, strict=True))
         return Item(
-            name=row["name"],
-            action=row["action"],
-            recycle_for=row["recycle_for"],
-            keep_for=row["keep_for"],
-            sell_price=row["sell_price"],
-            stack_size=row["stack_size"],
+            name=values["name"],
+            action=values["action"],
+            recycle_for=values["recycle_for"],
+            keep_for=values["keep_for"],
+            sell_price=values["sell_price"],
+            stack_size=values["stack_size"],
         )
 
     def get_all_items(self) -> list[Item]:
@@ -611,17 +635,7 @@ class Database:
             cursor = conn.execute(
                 "SELECT name, action, recycle_for, keep_for, sell_price, stack_size FROM items ORDER BY name"
             )
-            return [
-                Item(
-                    name=row["name"],
-                    action=row["action"],
-                    recycle_for=row["recycle_for"],
-                    keep_for=row["keep_for"],
-                    sell_price=row["sell_price"],
-                    stack_size=row["stack_size"],
-                )
-                for row in cursor.fetchall()
-            ]
+            return [Database._row_to_item(row) for row in cursor.fetchall()]
 
     def clear(self) -> None:
         """Delete all items from the database."""

@@ -14,13 +14,16 @@ import numpy as np
 from PIL import Image
 
 from .config import APP_DIR
+from .config import RegionMixin
 from .config import get_settings
 from .map_data import MAP_DISPLAY_NAMES
 from .map_data import MapCatalog
 from .map_data import MapId
 from .map_data import MapMeta
+from .map_data import coerce_map_id
 from .map_data import get_map_catalog
 from .map_data import latlng_to_norm
+from .map_data import map_display_name
 from .map_data import norm_to_latlng
 from .map_data import reference_path
 from .ocr import get_ocr_engine
@@ -463,6 +466,127 @@ def identify_map_from_ocr(text: str) -> str | None:
     return None
 
 
+# Known map-condition names as they appear in-game / MetaForge schedules.
+_CONDITION_NAMES: tuple[str, ...] = (
+    "electromagnetic storm",
+    "night raid",
+    "cold snap",
+    "hidden bunker",
+    "locked gate",
+    "husk graveyard",
+    "launch tower loot",
+    "arc frigate",
+    "uncovered caches",
+    "close scrutiny",
+    "prospecting probes",
+    "lush blooms",
+    "bird city",
+    "redirection",
+    "ceasefire",
+    "hurricane",
+    "harvester",
+    "matriarch",
+)
+
+
+@dataclass(frozen=True)
+class DestinationsSelection:
+    """Parsed right-side Destinations detail card (map and/or condition)."""
+
+    map_id: str | None = None
+    map_label: str = ""
+    condition_name: str = ""
+    # MetaForge events-schedule region slug (e.g. north-america), if OCR'd.
+    region: str = ""
+    raw_text: str = ""
+
+    @property
+    def has_selection(self) -> bool:
+        return bool(self.map_label or self.condition_name)
+
+
+# In-game Destinations region label → MetaForge /events-schedule ?region=
+_REGION_OCR_TO_API: tuple[tuple[str, str], ...] = (
+    ("NORTHAMERICA", "north-america"),
+    ("SOUTHAMERICA", "brazil"),
+    ("EASTASIA", "east-asia"),
+    ("SOUTHEASTASIA", "east-asia"),
+    ("OCEANIA", "oceania"),
+    ("AUSTRALIA", "oceania"),
+    ("BRAZIL", "brazil"),
+    ("EUROPE", "europe"),
+    ("ASIA", "east-asia"),
+)
+
+
+def identify_region_from_ocr(text: str) -> str | None:
+    """Map Destinations region chrome (e.g. NORTH AMERICA) to API slug."""
+    compact = re.sub(r"\s+", "", (text or "").upper())
+    if not compact:
+        return None
+    for needle, slug in _REGION_OCR_TO_API:
+        if needle in compact:
+            return slug
+    return None
+
+
+def _format_condition_label(name: str) -> str:
+    return " ".join("ARC" if w == "arc" else w.capitalize() for w in name.split())
+
+
+def identify_condition_from_ocr(text: str) -> str | None:
+    """Return the longest matching condition name found in OCR text."""
+    cleaned = re.sub(r"\s+", " ", (text or "").lower()).strip()
+    if not cleaned:
+        return None
+    compact = re.sub(r"\s+", "", cleaned)
+    best: str | None = None
+    for name in _CONDITION_NAMES:
+        needle = re.sub(r"\s+", "", name)
+        if (needle in compact or name in cleaned) and (
+            best is None or len(name) > len(best)
+        ):
+            best = name
+    return _format_condition_label(best) if best else None
+
+
+_SCHEDULE_LABEL_FROM_OCR: tuple[tuple[str, str], ...] = (
+    ("dam", "Dam"),
+    ("blue gate", "Blue Gate"),
+    ("buried", "Buried City"),
+    ("spaceport", "Spaceport"),
+    ("stella", "Stella Montis"),
+    ("pendola", "Pendola Pass"),
+    ("riven", "Riven Tides"),
+)
+
+_SCHEDULE_LABEL_FROM_ID: dict[MapId, str] = {
+    MapId.DAM: "Dam",
+    MapId.SPACEPORT: "Spaceport",
+    MapId.BURIED_CITY: "Buried City",
+    MapId.BLUE_GATE: "Blue Gate",
+    MapId.STELLA_MONTIS: "Stella Montis",
+    MapId.RIVEN_TIDES: "Riven Tides",
+    MapId.PENDOLA_PASS: "Pendola Pass",
+}
+
+
+def schedule_map_label(map_id: str | None, map_label: str = "") -> str:
+    """Map id / OCR label → MetaForge events-schedule ``map`` field string."""
+    if map_label:
+        low = map_label.lower()
+        for needle, label in _SCHEDULE_LABEL_FROM_OCR:
+            if needle in low:
+                return label
+        return map_label
+    if not map_id:
+        return ""
+    mid = coerce_map_id(map_id)
+    if mid is None:
+        return map_id
+    return _SCHEDULE_LABEL_FROM_ID.get(mid, map_display_name(mid))
+
+
 def map_viewport_bbox(full_size: tuple[int, int]) -> tuple[int, int, int, int]:
     """Physical-pixel bbox used by ``crop_map_viewport`` (left, top, right, bottom)."""
     settings = get_settings()
@@ -572,11 +696,17 @@ class MapSyncEngine:
         return im
 
     @staticmethod
-    def _ocr_region_compact(ocr: Any, bbox: tuple[int, int, int, int]) -> str:
+    def _ocr_region_compact(
+        ocr: Any,
+        bbox: tuple[int, int, int, int],
+        *,
+        scale: int = 2,
+    ) -> str:
         """Grab + OCR a region; return uppercase text with whitespace removed.
 
         ``FrameUnavailableError`` propagates (no frame ≠ map closed). Other
         grab failures return ``\"\"`` so callers can try the next heuristic.
+        Use ``scale=1`` for large chrome / title probes (much faster).
         """
         try:
             img = grab_screen(bbox)
@@ -584,7 +714,7 @@ class MapSyncEngine:
             raise
         except Exception:  # ruff: ignore[blind-except]
             return ""
-        processed = ocr.preprocess_for_ocr(img, invert=True, scale=2)
+        processed = ocr.preprocess_for_ocr(img, invert=True, scale=scale)
         result = ocr.extract_text(processed, single_line=False)
         text = (result.raw_text or result.text or "").upper()
         return re.sub(r"\s+", "", text)
@@ -606,10 +736,66 @@ class MapSyncEngine:
         if re.search(r"WAYP[A-Z0-9]{0,4}NT", text_compact):
             return True
         # Map footer also has SWITCH LAYER (unique vs inventory).
-        if "SWITCHLAYER" in text_compact or "SWITCHLAY" in text_compact:
-            return True
-        # Some locales / OCR drops PLACE; ZOOM+PAN together is still map-ish.
-        return "ZOOM" in text_compact and "PAN" in text_compact
+        # Destinations (topside) also shows PAN/ZOOM — do not treat that alone
+        # as the in-raid MAP. Require WAYPOINT / SWITCH LAYER above.
+        return "SWITCHLAYER" in text_compact or "SWITCHLAY" in text_compact
+
+    @staticmethod
+    def _screen_size() -> tuple[int, int] | None:
+        """Monitor size, or None when the capture backend is unavailable."""
+        try:
+            from .screen import get_backend
+
+            return get_backend().resolution()
+        except Exception:  # ruff: ignore[blind-except]
+            return None
+
+    @staticmethod
+    def _grab_trigger_image(region: RegionMixin) -> Image.Image | None:
+        """Grab a calibrated trigger crop.
+
+        None when the region is unset or the grab fails. ``FrameUnavailableError``
+        propagates so a missing frame is not treated as "UI closed".
+        """
+        if region.width <= 1 or region.height <= 1:
+            return None
+        try:
+            return grab_screen(region.bbox)
+        except FrameUnavailableError:
+            raise
+        except Exception:  # ruff: ignore[blind-except]
+            return None
+
+    @staticmethod
+    def _destinations_title_bbox(sw: int, sh: int) -> tuple[int, int, int, int]:
+        # Top-left title: "← | DESTINATIONS" (status pill may clip the left).
+        return (
+            int(sw * 0.02),
+            int(sh * 0.01),
+            int(sw * 0.42),
+            int(sh * 0.10),
+        )
+
+    @staticmethod
+    def _destinations_title_visible(ocr: Any, sw: int, sh: int) -> bool:
+        text = MapSyncEngine._ocr_region_compact(
+            ocr,
+            MapSyncEngine._destinations_title_bbox(sw, sh),
+            scale=1,
+        )
+        return MapSyncEngine._looks_like_destinations_title(text)
+
+    @staticmethod
+    def _calibrated_map_pill_open(ocr: Any, region: RegionMixin) -> bool:
+        """True when the calibrated MAP pill is visible (not Destinations)."""
+        img = MapSyncEngine._grab_trigger_image(region)
+        if img is None:
+            return False
+        processed = ocr.preprocess_for_ocr(img, invert=True, scale=2)
+        result = ocr.extract_text(processed, single_line=False)
+        text = (result.raw_text or result.text or "").upper()
+        # Calibrated region should cover the selected MAP pill / map title.
+        return "MAP" in text and "DESTINATION" not in text.replace(" ", "")
 
     @staticmethod
     def detect_map_open() -> bool:
@@ -617,40 +803,30 @@ class MapSyncEngine:
 
         The shared top nav always shows the word INVENTORY (as an inactive tab)
         even on MAP/CRAFTING, so we must not key off that alone. Prefer
-        map-specific chrome: bottom prompts (PLACE WAYPOINT / PAN / ZOOM /
-        SWITCH LAYER) and/or a calibrated MAP-tab region.
+        map-specific chrome: bottom prompts (PLACE WAYPOINT / SWITCH LAYER)
+        and/or a calibrated MAP-tab region. Destinations also has PAN/ZOOM, so
+        those alone are not enough.
 
         Failing to register the viewport to a basemap ("no match") is unrelated
         — callers must keep map mode while this returns True / while latched.
         """
         settings = get_settings()
         ocr = get_ocr_engine()
-        region = settings.map_trigger_region
-        if region.width > 1 and region.height > 1:
-            try:
-                img = grab_screen(region.bbox)
-            except FrameUnavailableError:
-                raise  # no frame is not "map closed": let the scanner retry
-            except Exception:  # ruff: ignore[blind-except]
-                img = None
-            if img is not None:
-                processed = ocr.preprocess_for_ocr(img, invert=True, scale=2)
-                result = ocr.extract_text(processed, single_line=False)
-                text = (result.raw_text or result.text or "").upper()
-                # Calibrated region should cover the selected MAP pill / map title.
-                if "MAP" in text:
-                    return True
-            # Missed calibrated pill — still try bottom chrome before giving up.
+        size = MapSyncEngine._screen_size()
+        sw, sh = (0, 0) if size is None else size
 
-        try:
-            from .screen import get_backend
-
-            sw, sh = get_backend().resolution()
-        except Exception:  # ruff: ignore[blind-except]
+        # Destinations shares some footer chrome — never treat it as in-raid MAP.
+        if sw and sh and MapSyncEngine._destinations_title_visible(ocr, sw, sh):
             return False
 
-        # Bottom control bar: unique to the map UI (PAN / ZOOM / PLACE WAYPOINT /
-        # SWITCH LAYER). Wider/taller so deep zoom / UI scale still hits it.
+        if MapSyncEngine._calibrated_map_pill_open(ocr, settings.map_trigger_region):
+            return True
+        # Missed calibrated pill — still try bottom chrome before giving up.
+
+        if not sw or not sh:
+            return False
+
+        # Bottom control bar: unique to the map UI (PLACE WAYPOINT / SWITCH LAYER).
         bottom = (
             int(sw * 0.15),
             int(sh * 0.86),
@@ -659,6 +835,309 @@ class MapSyncEngine:
         )
         return MapSyncEngine._looks_like_map_chrome(
             MapSyncEngine._ocr_region_compact(ocr, bottom)
+        )
+
+    @staticmethod
+    def _looks_like_destinations_title(text_compact: str) -> bool:
+        """True for the Destinations screen title (tolerate partial OCR).
+
+        The status pill can cover the left of the title; OCR may return
+        ``DESTINATIONS``, ``ESTINATIONS``, ``DESTINATI0NS``, etc.
+
+        Must **not** match the right-panel singular label ``DESTINATION`` +
+        map name (e.g. ``DESTINATIONSPACEPORT`` contains the letters of
+        ``DESTINATIONS`` as a false substring).
+        """
+        if not text_compact:
+            return False
+        # Plural header as a token (not DESTINATION + Spaceport…).
+        if re.search(r"(?:^|[^A-Z])DESTINATI[O0]NS(?:[^A-Z]|$)", text_compact):
+            return True
+        if re.search(r"(?:^|[^A-Z])ESTINATIONS(?:[^A-Z]|$)", text_compact):
+            return True
+        return bool(
+            re.search(r"(?:^|[^A-Z])DESTINAT[A-Z0-9]*S(?:[^A-Z]|$)", text_compact)
+        )
+
+    @staticmethod
+    def _looks_like_topside_select(text_compact: str) -> bool:
+        """True when OCR matches topside Destinations / map-select chrome."""
+        if not text_compact:
+            return False
+        # Primary: DESTINATIONS header (Play → map picker).
+        if MapSyncEngine._looks_like_destinations_title(text_compact):
+            return True
+        # Bottom-left chrome on that screen.
+        if "LOCATIONLIST" in text_compact:
+            return True
+        # Region label on the map selection screen (post-1.42 regional schedules).
+        region_tokens = ("EUROPE", "AMERICA", "ASIA", "OCEANIA", "BRAZIL")
+        if "REGION" in text_compact and any(t in text_compact for t in region_tokens):
+            return True
+        # Map condition / topside picker copy.
+        if "MAPCONDITION" in text_compact or "MAPCONDITIONS" in text_compact:
+            return True
+        if "SELECTMAP" in text_compact or "CHOOSEMAP" in text_compact:
+            return True
+        # Distinctive major condition names often visible on the picker cards.
+        condition_hits = sum(
+            1
+            for token in (
+                "NIGHTRAID",
+                "HARVESTER",
+                "COLDSNAP",
+                "HIDDENBUNKER",
+                "ELECTROMAGNETIC",
+                "LOCKEDGATE",
+                "MATRIARCH",
+                "HUSKGRAVEYARD",
+                "LAUNCHTOWER",
+                "REDIRECTION",
+                "CEASEFIRE",
+                "ARCFRIGATE",
+            )
+            if token in text_compact
+        )
+        map_hits = sum(
+            1
+            for token in (
+                "DAM",
+                "SPACEPORT",
+                "BURIEDCITY",
+                "BLUEGATE",
+                "STELLAMONTIS",
+                "PENDOLA",
+                "RIVENTIDES",
+                "PRACTICERANGE",
+            )
+            if token in text_compact
+        )
+        min_maps_for_topside = 2
+        return condition_hits >= 1 and map_hits >= min_maps_for_topside
+
+    @staticmethod
+    def _calibrated_topside_open(ocr: Any, region: RegionMixin) -> bool:
+        """True when the calibrated topside trigger crop matches Destinations."""
+        img = MapSyncEngine._grab_trigger_image(region)
+        if img is None:
+            return False
+        processed = ocr.preprocess_for_ocr(img, invert=True, scale=1)
+        result = ocr.extract_text(processed, single_line=False)
+        text = re.sub(r"\s+", "", (result.raw_text or result.text or "").upper())
+        return MapSyncEngine._looks_like_topside_select(text)
+
+    @staticmethod
+    def _location_list_visible(ocr: Any, sw: int, sh: int) -> bool:
+        """Bottom-left LOCATION LIST + region (fixed chrome, small crop)."""
+        location = (
+            int(sw * 0.01),
+            int(sh * 0.82),
+            int(sw * 0.32),
+            int(sh * 0.98),
+        )
+        loc_text = MapSyncEngine._ocr_region_compact(ocr, location, scale=1)
+        if "LOCATIONLIST" in loc_text or "LOCATION" in loc_text:
+            return True
+        return identify_region_from_ocr(loc_text) is not None
+
+    @staticmethod
+    def detect_topside_select(*, quick: bool = False) -> bool:
+        """True when the Destinations (topside map-select) UI looks open.
+
+        Fixed-position probes only (no full-screen OCR):
+
+        1. Calibrated ``TOPSIDE_TRIGGER_REGION_*`` when set
+        2. Top-left ``DESTINATIONS`` title strip
+        3. Bottom-left ``LOCATION LIST`` / region label (skipped when ``quick``)
+
+        Inventory uses the cursor for its ROI; Destinations chrome does not move
+        with zoom/pan, so small fixed crops are enough.
+        """
+        settings = get_settings()
+        ocr = get_ocr_engine()
+        if MapSyncEngine._calibrated_topside_open(ocr, settings.topside_trigger_region):
+            return True
+        # Calibrated miss: still try the fixed chrome probes below.
+
+        size = MapSyncEngine._screen_size()
+        if size is None:
+            return False
+        sw, sh = size
+        if MapSyncEngine._destinations_title_visible(ocr, sw, sh):
+            return True
+        if quick:
+            return False
+        return MapSyncEngine._location_list_visible(ocr, sw, sh)
+
+    @staticmethod
+    def read_destinations_region() -> str | None:
+        """OCR bottom-left LOCATION LIST / region label on Destinations."""
+        try:
+            from .screen import get_backend
+
+            sw, sh = get_backend().resolution()
+        except Exception:  # ruff: ignore[blind-except]
+            return None
+        # LOCATION LIST + NORTH AMERICA sit bottom-left.
+        box = (
+            int(sw * 0.01),
+            int(sh * 0.82),
+            int(sw * 0.28),
+            int(sh * 0.98),
+        )
+        ocr = get_ocr_engine()
+        text = MapSyncEngine._ocr_region_compact(ocr, box, scale=1)
+        return identify_region_from_ocr(text)
+
+    @staticmethod
+    def _parse_destinations_card_text(raw: str) -> tuple[str | None, str, str]:
+        """Map id, map label, and condition from Destinations card OCR.
+
+        Title hierarchy on the right card:
+
+        - **No modifier:** large title is the map (``THE BLUE GATE``).
+        - **With modifier:** small line is the map (``SPACEPORT``), large title
+          is the condition (``HARVESTER``). Never treat the largest line as the
+          map when a known condition name is present.
+        """
+        compact = re.sub(r"\s+", "", (raw or "").upper())
+        map_id = identify_map_from_ocr(raw)
+        map_label = map_display_name(map_id) if map_id else ""
+        if not map_label and "PRACTICERANGE" in compact:
+            map_label = "Practice Range"
+        condition = identify_condition_from_ocr(raw) or ""
+        return map_id, map_label, condition
+
+    @staticmethod
+    def _destinations_detail_card_open(ocr: Any, sw: int, sh: int) -> bool:
+        """True when the right-side detail card chrome is visible.
+
+        Without this gate, the name-stack crop reads corkboard map labels
+        (Practice Range, Dam, …) as the player pans — focus jumps with no
+        selection.
+        """
+        # Bottom actions: INSPECT / SELECT DESTINATION.
+        actions = (
+            int(sw * 0.62),
+            int(sh * 0.78),
+            int(sw * 0.98),
+            int(sh * 0.97),
+        )
+        action_text = MapSyncEngine._ocr_region_compact(ocr, actions, scale=1)
+        if (
+            "SELECTDESTINATION" in action_text
+            or "SELECTDEST" in action_text
+            or "INSPECT" in action_text
+        ):
+            return True
+        # Hero-art difficulty row (condition / destination cards).
+        diff = (
+            int(sw * 0.62),
+            int(sh * 0.07),
+            int(sw * 0.90),
+            int(sh * 0.16),
+        )
+        diff_text = MapSyncEngine._ocr_region_compact(ocr, diff, scale=1)
+        return "DIFFICULTY" in diff_text
+
+    @staticmethod
+    def _ocr_grabbed_text(
+        ocr: Any,
+        box: tuple[int, int, int, int],
+    ) -> str | None:
+        """OCR a crop, preserving spacing. None when the grab fails.
+
+        ``FrameUnavailableError`` propagates.
+        """
+        try:
+            img = grab_screen(box)
+        except FrameUnavailableError:
+            raise
+        except Exception:  # ruff: ignore[blind-except]
+            return None
+        processed = ocr.preprocess_for_ocr(img, invert=True, scale=1)
+        result = ocr.extract_text(processed, single_line=False)
+        return (result.raw_text or result.text or "").strip()
+
+    @staticmethod
+    def _read_open_destinations_card(
+        ocr: Any,
+        sw: int,
+        sh: int,
+    ) -> tuple[str | None, str, str, str] | None:
+        """Name-stack parse for an open detail card.
+
+        None when the primary crop cannot be grabbed. A missing frame raises
+        ``FrameUnavailableError`` instead.
+        """
+        # Name stack on the right card (skips DIFFICULTY / timer on the hero art).
+        # Tall enough for: large map title OR small map + large condition.
+        name_box = (
+            int(sw * 0.62),
+            int(sh * 0.28),
+            int(sw * 0.98),
+            int(sh * 0.52),
+        )
+        raw = MapSyncEngine._ocr_grabbed_text(ocr, name_box)
+        if raw is None:
+            return None
+        map_id, map_label, condition = MapSyncEngine._parse_destinations_card_text(raw)
+        if map_label or condition:
+            return map_id, map_label, condition, raw
+
+        # Plain destination cards sometimes sit the large map title higher
+        # (less hero art). One extra fixed strip if the mid stack was empty.
+        upper_box = (
+            int(sw * 0.62),
+            int(sh * 0.10),
+            int(sw * 0.98),
+            int(sh * 0.30),
+        )
+        upper_raw = MapSyncEngine._ocr_grabbed_text(ocr, upper_box)
+        if upper_raw is None:
+            return map_id, map_label, condition, raw
+        map_id, map_label, condition = MapSyncEngine._parse_destinations_card_text(
+            upper_raw
+        )
+        if map_label or condition:
+            raw = upper_raw
+        return map_id, map_label, condition, raw
+
+    @staticmethod
+    def read_destinations_selection(
+        *,
+        include_region: bool = False,
+        region_hint: str = "",
+    ) -> DestinationsSelection:
+        """OCR the fixed right-side Destinations detail card (map focus).
+
+        Requires detail-card chrome first so corkboard destination labels are
+        not treated as focus. Then crops the card **name stack**. Pass
+        ``include_region=True`` occasionally to refresh LOCATION LIST.
+        """
+        size = MapSyncEngine._screen_size()
+        if size is None:
+            return DestinationsSelection()
+        sw, sh = size
+
+        region = region_hint
+        if include_region or not region:
+            region = MapSyncEngine.read_destinations_region() or region_hint
+
+        ocr = get_ocr_engine()
+        if not MapSyncEngine._destinations_detail_card_open(ocr, sw, sh):
+            return DestinationsSelection(region=region)
+
+        parsed = MapSyncEngine._read_open_destinations_card(ocr, sw, sh)
+        if parsed is None:
+            return DestinationsSelection(region=region)
+        map_id, map_label, condition, raw = parsed
+        return DestinationsSelection(
+            map_id=map_id,
+            map_label=map_label,
+            condition_name=condition,
+            region=region,
+            raw_text=raw,
         )
 
     def _resolve_map_id(self, full: Image.Image, map_id_hint: str | None) -> str:

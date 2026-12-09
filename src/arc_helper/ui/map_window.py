@@ -6,9 +6,11 @@ import logging
 import math
 from threading import Thread
 from typing import TYPE_CHECKING
+from typing import cast
 
 from PIL import Image
 from PySide6.QtCore import QPointF
+from PySide6.QtCore import QStringListModel
 from PySide6.QtCore import Qt
 from PySide6.QtCore import QTimer
 from PySide6.QtCore import Signal
@@ -20,6 +22,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QCheckBox
 from PySide6.QtWidgets import QComboBox
+from PySide6.QtWidgets import QCompleter
 from PySide6.QtWidgets import QGraphicsEllipseItem
 from PySide6.QtWidgets import QGraphicsPixmapItem
 from PySide6.QtWidgets import QGraphicsScene
@@ -28,6 +31,7 @@ from PySide6.QtWidgets import QHBoxLayout
 from PySide6.QtWidgets import QLabel
 from PySide6.QtWidgets import QLineEdit
 from PySide6.QtWidgets import QListWidget
+from PySide6.QtWidgets import QListWidgetItem
 from PySide6.QtWidgets import QPushButton
 from PySide6.QtWidgets import QVBoxLayout
 from PySide6.QtWidgets import QWidget
@@ -47,6 +51,9 @@ from arc_helper.map_data import marker_label
 from arc_helper.map_data import reference_path
 from arc_helper.map_filter import MapFilterState
 from arc_helper.map_filter import resolve_markers
+from arc_helper.map_filter import resolve_search_markers
+from arc_helper.pin_color import assign_target_colors
+from arc_helper.pin_color import target_color_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -128,10 +135,11 @@ class MapWindow(QWidget):
         self.current_map_id = self.filter_state.map_id
         self._meta: MapMeta | None = None
         self._markers: list[MapMarker] = []
+        self._result_markers: list[MapMarker] = []
         self._base_image: Image.Image | None = None
         self._base_image_mtime: float | None = None
         self._player: tuple[float, float, float | None] | None = None
-        self._item_filter: str | None = self.filter_state.item_filter
+        self._free_search = (self.filter_state.search or "").strip()
         self._suspend_filter_notify = False
         self._visible = False
         self._loose_warm_inflight = False
@@ -143,11 +151,19 @@ class MapWindow(QWidget):
 
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
-        self._search_timer.timeout.connect(self.refresh_markers)
+        self._search_timer.timeout.connect(self._apply_free_search)
         self._filter_timer = QTimer(self)
         self._filter_timer.setSingleShot(True)
         self._filter_timer.timeout.connect(self._emit_filter_change)
+        self._suggest_timer = QTimer(self)
+        self._suggest_timer.setSingleShot(True)
+        self._suggest_timer.timeout.connect(self._refresh_completer)
         self.loose_spots_ready.connect(self._apply_loose_spot_refresh)
+
+        self._suggest_model = QStringListModel(self)
+        self._completer = QCompleter(self._suggest_model, self)
+        self._completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self._completer.setFilterMode(Qt.MatchFlag.MatchContains)
 
         self._build_ui()
         self._load_initial_map()
@@ -179,38 +195,50 @@ class MapWindow(QWidget):
         self._map_menu.currentIndexChanged.connect(lambda _i: self.reload_map())
         top_l.addWidget(self._map_menu)
 
-        top_l.addWidget(QLabel("Search"))
-        self._search = QLineEdit(self.filter_state.search)
+        top_l.addWidget(QLabel("Add"))
+        self._search = QLineEdit()
         self._search.setPlaceholderText("item or marker…")
-        self._search.returnPressed.connect(self.refresh_markers)
-        self._search.textChanged.connect(self._on_search_key)
+        self._search.setCompleter(self._completer)
+        self._search.returnPressed.connect(self._add_from_search)
+        # textEdited (not textChanged) so arrowing through QCompleter doesn't
+        # re-query suggestions and collapse the popup to a single entry.
+        self._search.textEdited.connect(self._on_search_key)
         top_l.addWidget(self._search, stretch=1)
 
-        find_btn = QPushButton("Find")
-        find_btn.clicked.connect(self.refresh_markers)
-        top_l.addWidget(find_btn)
-        clear_btn = QPushButton("Clear")
-        clear_btn.clicked.connect(self._clear_search)
+        add_btn = QPushButton("Add")
+        add_btn.clicked.connect(self._add_from_search)
+        top_l.addWidget(add_btn)
+        clear_btn = QPushButton("Clear all")
+        clear_btn.clicked.connect(self._clear_all)
         top_l.addWidget(clear_btn)
+        root.addWidget(top)
 
+        sync_row = QWidget()
+        sync_row.setStyleSheet(f"background: {PANEL};")
+        sync_l = QHBoxLayout(sync_row)
+        sync_l.setContentsMargins(8, 2, 8, 2)
+        sync_l.addStretch(1)
         self._sync_status = QLabel("Sync: none")
         self._sync_status.setStyleSheet(f"color: {FG_DIM};")
-        top_l.addWidget(self._sync_status)
+        sync_l.addWidget(self._sync_status)
         sync_btn = QPushButton("Sync now")
         sync_btn.setStyleSheet(f"color: {ACCENT};")
         sync_btn.clicked.connect(self._request_sync)
-        top_l.addWidget(sync_btn)
-        root.addWidget(top)
+        sync_l.addWidget(sync_btn)
+        root.addWidget(sync_row)
 
         hint = QLabel(
-            "Pins draw on the in-game MAP. This window sets search/filters (F8)."
+            "Pins draw on the in-game MAP. Add items to track (F9 appends). "
+            "Type 3+ chars without Add for free-text marker search."
         )
+        hint.setWordWrap(True)
         hint.setStyleSheet(f"background: {PANEL}; color: {FG_DIM}; padding: 4px 8px;")
         root.addWidget(hint)
 
         filt = QWidget()
         filt.setStyleSheet(f"background: {PANEL};")
         filt_l = QHBoxLayout(filt)
+        filt_l.setSpacing(8)
         self._category_boxes: dict[str, QCheckBox] = {}
         for cat in CATEGORIES:
             color = CATEGORY_COLORS.get(cat, FG)
@@ -234,18 +262,31 @@ class MapWindow(QWidget):
         body.addWidget(self._view, stretch=1)
 
         side = QWidget()
-        side.setFixedWidth(220)
+        side.setFixedWidth(240)
         side.setStyleSheet(f"background: {PANEL};")
         side_l = QVBoxLayout(side)
+        self._track_label = QLabel("Tracking 0")
+        side_l.addWidget(self._track_label)
+        self._track_list = QListWidget()
+        self._track_list.setMaximumHeight(140)
+        self._track_list.itemDoubleClicked.connect(self._remove_track_item)
+        side_l.addWidget(self._track_list)
+        remove_btn = QPushButton("Remove selected")
+        remove_btn.clicked.connect(self._remove_selected_track)
+        side_l.addWidget(remove_btn)
+
         side_l.addWidget(QLabel("Results"))
         self._results = QListWidget()
         self._results.currentRowChanged.connect(self._on_result_select)
+        self._results.itemDoubleClicked.connect(self._add_from_result)
         side_l.addWidget(self._results, stretch=1)
         self._count_label = QLabel("")
         self._count_label.setStyleSheet(f"color: {FG_DIM};")
         side_l.addWidget(self._count_label)
         body.addWidget(side)
         root.addLayout(body, stretch=1)
+
+        self._rebuild_track_list()
 
     def _load_initial_map(self) -> None:
         if self.catalog:
@@ -269,7 +310,6 @@ class MapWindow(QWidget):
         self.raise_()
         self.activateWindow()
         self._visible = True
-        # Pick up restitched basemaps without requiring an app restart.
         if self._basemap_file_changed():
             self.reload_map()
         else:
@@ -291,13 +331,16 @@ class MapWindow(QWidget):
 
     def push_filter_state(self) -> None:
         self.filter_state.map_id = (self._map_menu.currentData() or "").strip()
-        self.filter_state.search = self._search.text().strip()
-        self.filter_state.item_filter = self._item_filter
+        self.filter_state.search = self._free_search
+        self.filter_state.targets = list(self.filter_state.targets)
         self.filter_state.categories = {
             c for c, box in self._category_boxes.items() if box.isChecked()
         }
         self.filter_state.locked_only = self._locked_only.isChecked()
         self.current_map_id = self.filter_state.map_id
+
+    def tracked_targets(self) -> list[str]:
+        return list(self.filter_state.targets)
 
     def _basemap_file_changed(self) -> bool:
         map_id = (self._map_menu.currentData() or "").strip()
@@ -360,8 +403,10 @@ class MapWindow(QWidget):
 
     def refresh_markers(self) -> None:
         self.push_filter_state()
+        self._update_track_status()
         if not self.catalog or not self.filter_state.map_id:
             self._markers = []
+            self._result_markers = []
             self._fill_results()
             self._redraw()
             self._schedule_filter_notify()
@@ -376,31 +421,42 @@ class MapWindow(QWidget):
             limit=MAX_PINS,
             meta=self._meta,
         )
+        self._result_markers = resolve_search_markers(
+            self.catalog,
+            self.filter_state,
+            origin=origin,
+            limit=MAX_PINS,
+            meta=self._meta,
+        )
         self._fill_results()
         self._redraw()
         self._schedule_filter_notify()
-        needle = (
-            self.filter_state.item_filter or self.filter_state.search or ""
-        ).strip()
-        if needle and not self._loose_warm_inflight:
+        warm = list(self.filter_state.targets)
+        if self._free_search:
+            warm.append(self._free_search)
+        if warm and not self._loose_warm_inflight:
             map_id = self.filter_state.map_id
             self._loose_warm_inflight = True
             Thread(
                 target=self._warm_loose_spots,
-                args=(map_id, needle),
+                args=(map_id, warm),
                 daemon=True,
                 name="loose-spots",
             ).start()
 
-    def _warm_loose_spots(self, map_id: str, item_name: str) -> None:
+    def _warm_loose_spots(self, map_id: str, names: list[str]) -> None:
         try:
             if not self.catalog:
                 return
-            changed = self.catalog.ensure_loose_spots(map_id, item_name)
+            changed = False
+            for name in names:
+                try:
+                    if self.catalog.ensure_loose_spots(map_id, name):
+                        changed = True
+                except Exception as e:  # ruff: ignore[blind-except]
+                    logger.debug("Loose-spot warm failed (%s): %s", name, e)
             if changed:
                 self.loose_spots_ready.emit()
-        except Exception as e:  # ruff: ignore[blind-except]
-            logger.debug("Loose-spot warm failed: %s", e)
         finally:
             self._loose_warm_inflight = False
 
@@ -423,12 +479,8 @@ class MapWindow(QWidget):
 
     def _fill_results(self) -> None:
         self._results.clear()
-        show_loot = bool(
-            (self.filter_state.search or "").strip()
-            or (self.filter_state.item_filter or "").strip()
-        )
-        for m in self._markers[:200]:
-            label = marker_label(m, with_loot=show_loot and bool(m.loot_areas))
+        for m in self._result_markers[:200]:
+            label = marker_label(m, with_loot=False)
             dist = f"  ({m.distance:.0f})" if m.distance is not None else ""
             self._results.addItem(f"{label}{dist}")
         total = len(self._markers)
@@ -438,10 +490,29 @@ class MapWindow(QWidget):
         self._count_label.setText(f"{total} pins{extra}")
 
     def _on_result_select(self, row: int) -> None:
-        if row < 0 or row >= len(self._markers):
+        if row < 0 or row >= len(self._result_markers):
             return
-        m = self._markers[row]
+        m = self._result_markers[row]
         self.center_on_latlng(m.lat, m.lng)
+
+    def _add_from_result(self, _item: QListWidgetItem) -> None:
+        row = self._results.currentRow()
+        if row < 0 or row >= len(self._result_markers):
+            return
+        m = self._result_markers[row]
+        name = marker_label(m, with_loot=False).strip()
+        if not name:
+            return
+        canonical = name
+        if self.catalog:
+            ref = self.catalog.resolve_item_ref(name, network=False)
+            if ref:
+                canonical = ref[1]
+        self.filter_state.add_target(canonical)
+        self._free_search = ""
+        self._search.clear()
+        self._rebuild_track_list()
+        self.refresh_markers()
 
     def select_map(self, map_id: str) -> None:
         mid = (map_id or "").strip()
@@ -454,10 +525,21 @@ class MapWindow(QWidget):
             self.reload_map()
 
     def find_item(self, item_name: str, *, map_id: str | None = None) -> None:
+        """Append a tracked item (F9). Does not replace existing targets."""
         if map_id:
             self.select_map(map_id)
-        self._item_filter = item_name.strip()
-        self._search.setText(item_name.strip())
+        name = (item_name or "").strip()
+        if not name:
+            return
+        canonical = name
+        if self.catalog:
+            ref = self.catalog.resolve_item_ref(name, network=False)
+            if ref:
+                canonical = ref[1]
+        if self.filter_state.add_target(canonical):
+            self._rebuild_track_list()
+        self._free_search = ""
+        self._search.clear()
         self.refresh_markers()
 
     def set_player_position(
@@ -494,21 +576,110 @@ class MapWindow(QWidget):
         iw, ih = self._base_image.size
         self._view.centerOn(QPointF(nx * iw, ny * ih))
 
-    def _clear_search(self) -> None:
+    def _add_from_search(self) -> None:
+        text = self._search.text().strip()
+        if not text:
+            return
+        canonical = text
+        if self.catalog:
+            ref = self.catalog.resolve_item_ref(text, network=False)
+            if ref:
+                canonical = ref[1]
+        self.filter_state.add_target(canonical)
+        self._free_search = ""
         self._search.clear()
-        self._item_filter = None
+        self._rebuild_track_list()
         self.refresh_markers()
 
-    def _on_search_key(self, text: str) -> None:
-        if len(text.strip()) < _MIN_SEARCH_LEN:
+    def _clear_all(self) -> None:
+        self._search.clear()
+        self._free_search = ""
+        self.filter_state.targets = []
+        self._rebuild_track_list()
+        self.refresh_markers()
+
+    def _remove_selected_track(self) -> None:
+        # PySide stubs omit ``| None``; runtime returns None with no selection.
+        item = cast("QListWidgetItem | None", self._track_list.currentItem())
+        if item is None:
             return
-        self._item_filter = None
+        self._remove_track_item(item)
+
+    def _remove_track_item(self, item: QListWidgetItem) -> None:
+        name = item.data(Qt.ItemDataRole.UserRole) or item.text()
+        self.filter_state.remove_target(str(name))
+        self._rebuild_track_list()
+        self.refresh_markers()
+
+    def _rebuild_track_list(self) -> None:
+        self._track_list.clear()
+        keys: list[str] = []
+        key_for: dict[str, str] = {}
+        for t in self.filter_state.targets:
+            iid = None
+            cname = t
+            if self.catalog:
+                ref = self.catalog.resolve_item_ref(t, network=False)
+                if ref:
+                    iid, cname = ref
+            ck = target_color_key(iid, cname)
+            key_for[t] = ck
+            if ck not in keys:
+                keys.append(ck)
+        colors = assign_target_colors(keys)
+        for t in self.filter_state.targets:
+            color = colors.get(key_for[t], "#cc3099")
+            row = QListWidgetItem(f"● {t}")
+            row.setData(Qt.ItemDataRole.UserRole, t)
+            row.setForeground(QColor(color))
+            self._track_list.addItem(row)
+        self._update_track_status()
+
+    def _update_track_status(self) -> None:
+        self._track_label.setText(f"Tracking {len(self.filter_state.targets)}")
+
+    def _on_search_key(self, text: str) -> None:
+        self._suggest_timer.start(80)
+        stripped = text.strip()
+        # Short edits must not leave a stale free-text search up.
+        if len(stripped) < _MIN_SEARCH_LEN:
+            if self._free_search:
+                self._free_search = ""
+                self.refresh_markers()
+            return
+        # Debounced free-text search without adding a chip.
         self._search_timer.start(SEARCH_DEBOUNCE_MS)
+
+    def _apply_free_search(self) -> None:
+        text = self._search.text().strip()
+        if len(text) < _MIN_SEARCH_LEN:
+            return
+        # Don't clobber an in-progress Add that already cleared the box.
+        self._free_search = text
+        self.refresh_markers()
+
+    def _refresh_completer(self) -> None:
+        text = self._search.text().strip()
+        if not self.catalog or len(text) < 1:
+            self._suggest_model.setStringList([])
+            return
+        try:
+            suggestions = self.catalog.search_suggestions(text, limit=25)
+        except Exception as e:  # ruff: ignore[blind-except]
+            logger.debug("search_suggestions failed: %s", e)
+            suggestions = []
+        self._suggest_model.setStringList(suggestions)
 
     def _request_sync(self) -> None:
         self.set_sync_status("capturing…")
         if self.on_sync_request:
             self.on_sync_request()
+
+    @staticmethod
+    def _pin_color_for_marker(m: MapMarker) -> QColor:
+        if m.pin_color:
+            return QColor(m.pin_color)
+        return QColor(CATEGORY_COLORS.get(m.category, "#ffffff"))
 
     def _draw_pins(self, iw: int, ih: int) -> None:
         """Add marker ellipses to the scene up to DRAW_PIN_CAP."""
@@ -518,12 +689,10 @@ class MapWindow(QWidget):
             if not self._meta or drawn >= DRAW_PIN_CAP:
                 break
             nx, ny = latlng_to_norm(m.lat, m.lng, self._meta)
-            # True CRS only — never clamp. Markers past the painted reference
-            # (content-cropped worldExtent) are omitted, not dragged to the edge.
             if not (0.0 <= nx <= 1.0 and 0.0 <= ny <= 1.0):
                 continue
             x, y = nx * iw, ny * ih
-            color = QColor(CATEGORY_COLORS.get(m.category, "#ffffff"))
+            color = self._pin_color_for_marker(m)
             ell = self._scene.addEllipse(
                 x - r, y - r, r * 2, r * 2, QPen(Qt.PenStyle.NoPen), color
             )
@@ -580,8 +749,6 @@ class MapWindow(QWidget):
             self._basemap_item = self._scene.addPixmap(pix)
         else:
             self._basemap_item.setPixmap(pix)
-        # Always lock the scene to the basemap — off-image ellipses must not
-        # expand the view into the black void around the PNG.
         self._scene.setSceneRect(self._basemap_item.boundingRect())
 
         iw, ih = self._base_image.size

@@ -8,8 +8,10 @@ import pytest
 from arc_helper.map_data import MapMarker
 from arc_helper.map_data import MapMeta
 from arc_helper.map_filter import INGAME_PIN_CAP
+from arc_helper.map_filter import MapFilterMode
 from arc_helper.map_filter import MapFilterState
 from arc_helper.map_filter import resolve_markers
+from arc_helper.map_filter import resolve_search_markers
 from arc_helper.map_sync import ViewportRegistration
 from arc_helper.map_sync import apply_affine
 from arc_helper.map_sync import invert_affine
@@ -198,8 +200,8 @@ def test_resolve_markers_search_text():
     assert out[0].instance_name == "pin-2"
 
 
-def test_resolve_search_ignores_category_checkboxes():
-    """Typed search rebuilds the pin set from the catalog, not the checked cats."""
+def test_resolve_search_applies_category_post_filter():
+    """Free-text search keeps category checkboxes as a post-filter."""
     markers = [
         _mk(1, cat="containers"),
         MapMarker(
@@ -209,32 +211,113 @@ def test_resolve_search_ignores_category_checkboxes():
             lng=1.0,
             category="arc",
             subcategory="bison",
-            instance_name="",
+            instance_name="leaper-pin",
         ),
     ]
-    _FakeCatalog(markers)
-    # Only containers checked — search should still find the ARC pin by alias.
-    MapFilterState(map_id="dam", search="leaper", categories={"containers"})
-    # FakeCatalog doesn't expand aliases; exercise expand_search_needles separately.
-    from arc_helper.map_data import expand_search_needles
-    from arc_helper.map_data import marker_label
+    cat = _FakeCatalog(markers)
+    state = MapFilterState(map_id="dam", search="leaper", categories={"containers"})
+    out = resolve_markers(cat, state, origin=None)
+    assert out == []  # arc pin filtered out
+    state.categories = {"arc"}
+    out2 = resolve_markers(cat, state, origin=None)
+    assert len(out2) == 1
+    assert out2[0].subcategory == "bison"
 
-    needles = expand_search_needles("leaper")
-    assert "bison" in needles
-    assert marker_label(markers[1]) == "Leaper"
 
-    # With alias-aware query simulation:
-    out = [
-        m
-        for m in markers
-        if any(
-            n.lower() in (m.instance_name or "").lower()
-            or n.lower() in (m.subcategory or "").lower()
-            for n in needles
+def test_resolve_multi_targets_union_and_budget():
+    """Multiple targets union by id and split the pin budget."""
+    markers = [_mk(i) for i in range(30)]
+    # Give distinct names so each target resolves a different subset.
+    markers[0] = MapMarker(
+        id="a0",
+        map_id="dam",
+        lat=0.0,
+        lng=0.0,
+        category="containers",
+        subcategory="crate",
+        instance_name="alpha-part",
+    )
+    markers[1] = MapMarker(
+        id="b1",
+        map_id="dam",
+        lat=1.0,
+        lng=1.0,
+        category="containers",
+        subcategory="crate",
+        instance_name="beta-part",
+    )
+    for i in range(2, 20):
+        markers[i] = MapMarker(
+            id=f"a{i}",
+            map_id="dam",
+            lat=float(i),
+            lng=float(i),
+            category="containers",
+            subcategory="crate",
+            instance_name=f"alpha-part-{i}",
         )
+    for i in range(20, 30):
+        markers[i] = MapMarker(
+            id=f"b{i}",
+            map_id="dam",
+            lat=float(i),
+            lng=float(i),
+            category="containers",
+            subcategory="crate",
+            instance_name=f"beta-part-{i}",
+        )
+    cat = _FakeCatalog(markers)
+    state = MapFilterState(
+        map_id="dam",
+        targets=["alpha-part", "beta-part"],
+        categories={"containers"},
+    )
+    out = resolve_markers(cat, state, origin=None, limit=10)
+    assert len(out) <= 10
+    ids = {m.id for m in out}
+    assert "a0" in ids or any(i.startswith("a") for i in ids)
+    assert "b1" in ids or any(i.startswith("b") for i in ids)
+    assert all(m.pin_color for m in out)
+
+
+def test_resolve_targets_keep_loose_despite_categories():
+    markers = [
+        MapMarker(
+            id="loose1",
+            map_id="dam",
+            lat=1.0,
+            lng=1.0,
+            category="loose",
+            subcategory="",
+            instance_name="steel-spring",
+        ),
+        _mk(2, cat="nature"),
     ]
-    assert len(out) == 1
-    assert out[0].subcategory == "bison"
+    cat = _FakeCatalog(markers)
+    state = MapFilterState(
+        map_id="dam",
+        targets=["steel-spring"],
+        categories={"containers"},  # nature unchecked; loose still kept
+    )
+    out = resolve_markers(cat, state, origin=None, limit=50)
+    assert any(m.id == "loose1" for m in out)
+
+
+def test_target_pin_color_stable_and_nudges():
+    from arc_helper.pin_color import assign_target_colors
+    from arc_helper.pin_color import target_pin_color
+
+    hex_a, hue_a = target_pin_color("steel-spring")
+    hex_b, _hue_b = target_pin_color("steel-spring")
+    assert hex_a == hex_b
+    assert hex_a.startswith("#")
+    colors = assign_target_colors(["item-aaa", "item-bbb", "item-ccc"])
+    assert len(colors) == 3
+    assert len(set(colors.values())) >= 2
+    # Solo preferred hue matches non-nudged call
+    solo, _ = target_pin_color("item-aaa")
+    assert solo == target_pin_color("item-aaa", taken_hues=[])[0]
+    _ = hue_a  # used above for stability
 
 
 def test_expand_search_needles_leaper():
@@ -279,3 +362,73 @@ def test_quest_marker_labels_share_title():
     assert marker_label(objective) == (
         "What We Left Behind — Search 2 containers in the Raider Camp"
     )
+
+
+def test_filter_mode_switches_with_targets():
+    state = MapFilterState(map_id="dam", search="bastion")
+    assert state.mode is MapFilterMode.SEARCH
+    state.add_target("Bastion")
+    assert state.mode is MapFilterMode.TRACKING
+    state.remove_target("Bastion")
+    assert state.mode is MapFilterMode.SEARCH
+
+
+def test_tracking_mode_pins_ignore_search_while_search_markers_stay_browsable():
+    bastion = MapMarker(
+        id="m-bastion",
+        map_id="dam",
+        lat=1.0,
+        lng=1.0,
+        category="arc",
+        subcategory="bastion",
+        instance_name="Bastion",
+    )
+    leaper = MapMarker(
+        id="m-leaper",
+        map_id="dam",
+        lat=2.0,
+        lng=2.0,
+        category="arc",
+        subcategory="leaper",
+        instance_name="Leaper",
+    )
+
+    class _FakeCat:
+        def resolve_item_ref(self, _name: str, *, network: bool = False):
+            _ = network
+
+        def markers_for_item(self, _map_id: str, _name: str, *, origin=None, limit=None):
+            _ = (origin, limit)
+            return []
+
+        def query_markers(
+            self,
+            _map_id: str,
+            *,
+            categories=None,
+            search: str = "",
+            behind_locked_only: bool = False,
+            origin=None,
+            limit=None,
+        ):
+            _ = (categories, behind_locked_only, origin, limit)
+            all_m = [bastion, leaper]
+            if not search:
+                return all_m
+            needle = search.lower()
+            return [m for m in all_m if needle in m.instance_name.lower()]
+
+    cat = _FakeCat()
+    state = MapFilterState(map_id="dam", targets=["Bastion"], search="Leaper")
+    assert state.mode is MapFilterMode.TRACKING
+
+    pins = resolve_markers(cat, state, limit=50)
+    assert [m.id for m in pins] == ["m-bastion"]
+
+    results = resolve_search_markers(cat, state, limit=50)
+    assert [m.id for m in results] == ["m-leaper"]
+
+    # Empty search in tracking mode still browses all checked categories.
+    state.search = ""
+    browse = resolve_search_markers(cat, state, limit=50)
+    assert [m.id for m in browse] == ["m-bastion", "m-leaper"]

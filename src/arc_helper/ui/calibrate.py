@@ -35,6 +35,7 @@ from arc_helper.config import Settings
 from arc_helper.config import SettingsManager
 from arc_helper.config import TooltipCaptureSettings
 from arc_helper.config import TooltipRegion
+from arc_helper.config import TopsideTriggerRegion
 from arc_helper.config import TriggerRegion
 from arc_helper.config import TriggerRegion2
 from arc_helper.config import get_settings
@@ -234,6 +235,16 @@ class CalibrationTool(QWidget):
         )
         layout.addWidget(self.overlay_xy)
 
+        self.topside = RegionEditor(
+            "Topside map-select trigger (Event Timer HUD)",
+            s.topside_trigger_region.x,
+            s.topside_trigger_region.y,
+            s.topside_trigger_region.width,
+            s.topside_trigger_region.height,
+            color="rgba(88,166,255,90)",
+        )
+        layout.addWidget(self.topside)
+
         preview_box = QGroupBox("OCR preview")
         preview_layout = QVBoxLayout(preview_box)
         self.preview_image = QLabel("Click Test OCR to preview")
@@ -337,6 +348,7 @@ class CalibrationTool(QWidget):
         x2, y2, w2, h2 = self.trigger2.values()
         ox, oy, tw, th = self.tooltip.values()
         px, py, _, _ = self.overlay_xy.values()
+        tx, ty, twid, thgt = self.topside.values()
         settings = Settings(
             trigger_region=TriggerRegion(x=x1, y=y1, width=w1, height=h1),
             trigger_region2=TriggerRegion2(x=x2, y=y2, width=w2, height=h2),
@@ -357,6 +369,10 @@ class CalibrationTool(QWidget):
             ),
             map_trigger_region=self.settings.map_trigger_region,
             map_viewport=self.settings.map_viewport,
+            topside_trigger_region=TopsideTriggerRegion(
+                x=tx, y=ty, width=twid, height=thgt
+            ),
+            events=self.settings.events,
             screen_backend=self.settings.screen_backend,
             hotkey_key=self.settings.hotkey_key,
             map_hotkey=self.settings.map_hotkey,
@@ -374,6 +390,7 @@ class CalibrationTool(QWidget):
         self.trigger1.set_values(0, 0, 1, 1)
         self.trigger2.set_values(0, 0, 1, 1)
         self.tooltip.set_values(0, 0, 1, 1)
+        self.topside.set_values(0, 0, 1, 1)
 
     def _refresh_db_count(self) -> None:
         self.db_label.setText(f"Items: {self.db.count()}")

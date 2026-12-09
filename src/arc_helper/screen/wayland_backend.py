@@ -44,13 +44,13 @@ _INSTALL_HINT = (
 )
 
 try:
-    import gi
+    import gi  # pyright: ignore[reportMissingImports]
 
     gi.require_version("Gst", "1.0")
     gi.require_version("GstVideo", "1.0")
-    from gi.repository import GLib  # pyright: ignore[reportAttributeAccessIssue]  # GI stubs
-    from gi.repository import Gst  # pyright: ignore[reportAttributeAccessIssue]  # GI stubs
-    from gi.repository import GstVideo  # pyright: ignore[reportAttributeAccessIssue]  # GI stubs
+    from gi.repository import GLib  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]  # GI stubs
+    from gi.repository import Gst  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]  # GI stubs
+    from gi.repository import GstVideo  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]  # GI stubs
 except (ImportError, ValueError) as _e:
     raise ImportError(_INSTALL_HINT) from _e
 

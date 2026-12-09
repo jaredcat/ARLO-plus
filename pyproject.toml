@@ -205,6 +205,8 @@ exclude = ["**/__pycache__", "build", "dist", "debug", "tests", "scripts"]
 # optional/arg/attr checks which catch real bugs. Missing parameter
 # annotations are enforced by Ruff ANN instead.
 reportMissingTypeStubs = "none"
+# python-xlib / platform packages may be absent off Linux; stubs are enough.
+reportMissingModuleSource = "none"
 reportUnknownVariableType = "none"
 reportUnknownMemberType = "none"
 reportUnknownArgumentType = "none"

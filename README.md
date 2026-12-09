@@ -22,11 +22,12 @@ A screen overlay tool for [ARC Raiders](https://store.steampowered.com/app/18085
 - **Hybrid catalog sync** - MetaForge for items/quests; wiki for workshop/projects/traders (see docs/ITEMS.md)
 - **Player progress import** - One-click MetaForge bookmarklet filters finished quests / workshop / projects from keep recommendations
 - **Qt overlay** - Tooltip, status pill, F8 map UI, and calibration run on PySide6 (replacing Tk)
-- **In-game map pins** - Open the raid MAP and ARLO draws filtered Metaforge pins over the terrain (click-through); **F8** opens search/filters, **F9** filters to the last hovered item
+- **In-game map pins** - Open the raid MAP and ARLO draws filtered Metaforge pins over the terrain (click-through); **F8** tracks multiple items / filters, **F9** appends the last hovered item
+- **Event Timer HUD** - On the topside map-select screen, shows MetaForge map-condition timers (active + upcoming) for your region
 - **Linux X11 / Wayland** - Screen capture backends for both sessions; Wayland overlays use XWayland (`xcb`)
 - **GitHub Actions** - Weekly catalog sync; `main` = stable releases, `dev` = beta
 
-Map data and basemap tiles are cached locally from Metaforge (attribution: [metaforge.app/arc-raiders](https://metaforge.app/arc-raiders)). See [docs/MAP.md](docs/MAP.md).
+Map data, basemap tiles, and event schedules are cached locally from Metaforge (attribution: [metaforge.app/arc-raiders](https://metaforge.app/arc-raiders)). See [docs/MAP.md](docs/MAP.md).
 
 ---
 

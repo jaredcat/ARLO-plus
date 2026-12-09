@@ -81,6 +81,7 @@ from arc_helper.ui import OverlayWindow
 from arc_helper.ui import StatusWindow
 from arc_helper.ui import apply_app_icon
 from arc_helper.ui import prepare_qt_env
+from arc_helper.ui.event_hud import EventTimerHud
 from arc_helper.ui.platform import apply_overlay_flags
 
 # How long the startup / post-import progress flash stays on the status pill.
@@ -89,9 +90,15 @@ _PROGRESS_FLASH_MS = 5000
 _DB_UPDATE_RESULT_MS = 3500
 _DB_UPDATE_STATUS_MAX = 56
 _MAP_MISS_STREAK_HINT = 8
+_TOPSIDE_OPEN_MISS_LIMIT = 4
+# Brief hold of last Destinations focus across card open/close animation OCR.
+_DESTINATIONS_SELECTION_MISS_LIMIT = 2
 # While the map is open, re-check it this often so the in-game pins hide soon
 # after it closes. ``idle_scan_interval`` is tuned for gameplay and is too slow.
 _MAP_OPEN_POLL_S = 0.25
+# Destinations is menu-only — poll faster than in-raid map for snappier
+# focus-card OCR / Event HUD updates (still capped by capture FPS).
+_TOPSIDE_OPEN_POLL_S = 0.12
 # Consecutive failed map-open probes before leaving map mode. A single OCR
 # miss used to drop to idle, where the always-visible INVENTORY tab stole the
 # scanner while the map was still open (~1s at ``_MAP_OPEN_POLL_S``).
@@ -196,6 +203,13 @@ class Scanner:
     _map_idle_active: bool = False
     # Consecutive detect_map_open() misses while latched in map idle mode.
     _map_open_miss_streak: int = 0
+    # Topside map-select latch (Event Timer HUD gate).
+    _topside_idle_active: bool = False
+    _topside_miss_streak: int = 0
+    # Sticky focus so a flaky OCR miss does not clear the HUD every tick.
+    _destinations_selection_last: object | None = None
+    _destinations_selection_miss: int = 0
+    _destinations_region_tick: int = 0
 
     # Hotkey override (Ctrl+Shift to force tooltip scanning)
     _hotkey_override: bool = False
@@ -253,6 +267,166 @@ class Scanner:
         time.sleep(min(_MAP_OPEN_POLL_S, idle_interval))
         self.stats.trigger_scans += 1
 
+    def _stay_in_topside_mode(self, *, idle_interval: float) -> None:
+        """Latch Destinations mode for the Event Timer HUD + right-card OCR."""
+        self._topside_idle_active = True
+        self._set_capture_live(enabled=True)
+        self._update_status("topside")
+        self.ui_queue.put(("topside_mode", True))
+        # Right-side detail card is fixed UI — read selection while latched.
+        # Region label is slow-ish; refresh every ~8 focus ticks (~1s).
+        self._destinations_region_tick += 1
+        include_region = self._destinations_region_tick % 8 == 1
+        region_hint = ""
+        last = self._destinations_selection_last
+        if last is not None:
+            region_hint = getattr(last, "region", "") or ""
+        try:
+            selection = MapSyncEngine.read_destinations_selection(
+                include_region=include_region,
+                region_hint=region_hint,
+            )
+            if getattr(selection, "has_selection", False):
+                self._destinations_selection_last = selection
+                self._destinations_selection_miss = 0
+                self.ui_queue.put(("destinations_selection", selection))
+            else:
+                self._destinations_selection_miss += 1
+                # Brief hold for card open/close animation — not for corkboard
+                # false positives (those never set has_selection once chrome-gated).
+                if (
+                    self._destinations_selection_last is None
+                    or self._destinations_selection_miss
+                    >= _DESTINATIONS_SELECTION_MISS_LIMIT
+                ):
+                    self._destinations_selection_last = None
+                    self.ui_queue.put(("destinations_selection", selection))
+        except FrameUnavailableError:
+            pass
+        except Exception as e:  # ruff: ignore[blind-except]
+            logger.debug("Destinations selection OCR failed: %s", e)
+        time.sleep(min(_TOPSIDE_OPEN_POLL_S, idle_interval))
+        self.stats.trigger_scans += 1
+
+    def _leave_topside_if_needed(self) -> None:
+        if not self._topside_idle_active:
+            return
+        self._topside_idle_active = False
+        self._topside_miss_streak = 0
+        self._destinations_selection_last = None
+        self._destinations_selection_miss = 0
+        self._destinations_region_tick = 0
+        logger.info("Topside select closed - hiding event HUD")
+        self.ui_queue.put(("topside_mode", False))
+
+    def _idle_topside_tick(self, idle_interval: float) -> bool:
+        """Handle Destinations for this idle tick. True when the tick is done.
+
+        Checked before in-raid MAP: both screens can show PAN/ZOOM. Fixed chrome
+        crops only (title / LOCATION LIST). Latched mode uses the title probe.
+        """
+        topside_open = MapSyncEngine.detect_topside_select(
+            quick=self._topside_idle_active
+        )
+        if topside_open:
+            if self._map_idle_active:
+                self._map_idle_active = False
+                self._map_open_miss_streak = 0
+                self.ui_queue.put(("map_mode", False))
+            self._topside_miss_streak = 0
+            self._stay_in_topside_mode(idle_interval=idle_interval)
+            return True
+        if not self._topside_idle_active:
+            return False
+
+        self._topside_miss_streak += 1
+        if self._topside_miss_streak < _TOPSIDE_OPEN_MISS_LIMIT:
+            # Still treat as open — keep focus OCR going through title misses.
+            self._stay_in_topside_mode(idle_interval=idle_interval)
+            return True
+        self._leave_topside_if_needed()
+        self._update_status("scanning")
+        time.sleep(min(_TOPSIDE_OPEN_POLL_S, idle_interval))
+        self.stats.trigger_scans += 1
+        return True
+
+    def _idle_map_tick(self, idle_interval: float) -> bool:
+        """Handle in-raid MAP chrome. True when the tick is done.
+
+        Wins over the always-visible INVENTORY tab. A latched map stays open
+        through flaky misses; viewport registration never reaches this path.
+        """
+        if MapSyncEngine.detect_map_open():
+            self._leave_topside_if_needed()
+            self._map_open_miss_streak = 0
+            self._stay_in_map_mode(idle_interval=idle_interval)
+            return True
+        if not self._map_idle_active:
+            return False
+
+        self._map_open_miss_streak += 1
+        if self._map_open_miss_streak < _MAP_OPEN_MISS_LIMIT:
+            self._stay_in_map_mode(idle_interval=idle_interval)
+            return True
+        self._map_idle_active = False
+        self._map_open_miss_streak = 0
+        logger.info("MAP UI closed - hiding in-game pins")
+        self.ui_queue.put(("map_mode", False))
+        self._update_status("scanning")
+        # Same tick: don't treat the inactive INVENTORY tab as a new
+        # inventory open. Next idle probe can enter inventory if still open.
+        time.sleep(min(_MAP_OPEN_POLL_S, idle_interval))
+        self.stats.trigger_scans += 1
+        return True
+
+    def _idle_inventory_tick(
+        self,
+        *,
+        hotkey_now: bool,
+        ocr: OCREngine,
+        settings: Settings,
+        idle_interval: float,
+    ) -> bool:
+        """Probe the hotkey or INVENTORY tab. Always returns False."""
+        self.ui_queue.put(("map_mode", False))
+        self._update_status("scanning")
+        if hotkey_now:
+            self._activate_hotkey_scan()
+        else:
+            self._activate_inventory_trigger(ocr, settings, idle_interval)
+        self.stats.trigger_scans += 1
+        return False
+
+    def _activate_hotkey_scan(self) -> None:
+        self._hotkey_override = True
+        self._in_raid = False
+        self.state = ScannerState.ACTIVE
+        self._trigger_miss_streak = 0
+        self._set_capture_live(enabled=True)
+        self._update_status("hotkey")
+        logger.info("Hotkey override - activating tooltip scanner")
+
+    def _activate_inventory_trigger(
+        self, ocr: OCREngine, settings: Settings, idle_interval: float
+    ) -> None:
+        trigger_idx = ocr.check_trigger_which(
+            [settings.trigger_region, settings.trigger_region2]
+        )
+        if trigger_idx is None:
+            self._set_capture_live(enabled=False)
+            time.sleep(idle_interval)
+            return
+        # Map chrome already checked above; inventory word alone is OK.
+        self._leave_topside_if_needed()
+        self._hotkey_override = False
+        self._in_raid = trigger_idx == 1  # region2 = in-raid
+        self.state = ScannerState.ACTIVE
+        self._trigger_miss_streak = 0
+        self._set_capture_live(enabled=True)
+        self._update_status("active")
+        context = "in-raid" if self._in_raid else "menu"
+        logger.info("INVENTORY detected (%s) - activating tooltip scanner", context)
+
     def _idle_phase(
         self, *, hotkey_now: bool, ocr: OCREngine, settings: Settings
     ) -> bool:
@@ -261,68 +435,21 @@ class Scanner:
         Menu mode is UI-chrome only:
 
         - **MAP** — map footer / calibrated MAP pill (``detect_map_open``)
+        - **TOPSIDE** — map-select / Play→map picker (``detect_topside_select``)
         - **INVENTORY** — INVENTORY tab trigger, and only when map UI is not open
         - Pin "no match" / failed ORB register never changes this decision
         """
         idle_interval = settings.scan.idle_scan_interval
-
-        # --- Map UI (chrome). Wins over the always-visible INVENTORY tab. ---
-        if MapSyncEngine.detect_map_open():
-            self._map_open_miss_streak = 0
-            self._stay_in_map_mode(idle_interval=idle_interval)
+        if self._idle_topside_tick(idle_interval):
             return True
-
-        if self._map_idle_active:
-            # Still believe map is open until chrome is gone for several probes.
-            # Do not fall through to inventory on a flaky miss — and never
-            # because viewport registration failed (that path never gets here).
-            self._map_open_miss_streak += 1
-            if self._map_open_miss_streak < _MAP_OPEN_MISS_LIMIT:
-                self._stay_in_map_mode(idle_interval=idle_interval)
-                return True
-            self._map_idle_active = False
-            self._map_open_miss_streak = 0
-            logger.info("MAP UI closed - hiding in-game pins")
-            self.ui_queue.put(("map_mode", False))
-            self._update_status("scanning")
-            # Same tick: don't treat the inactive INVENTORY tab as a new
-            # inventory open. Next idle probe can enter inventory if still open.
-            time.sleep(min(_MAP_OPEN_POLL_S, idle_interval))
-            self.stats.trigger_scans += 1
+        if self._idle_map_tick(idle_interval):
             return True
-
-        self.ui_queue.put(("map_mode", False))
-        self._update_status("scanning")
-
-        if hotkey_now:
-            self._hotkey_override = True
-            self._in_raid = False
-            self.state = ScannerState.ACTIVE
-            self._trigger_miss_streak = 0
-            self._set_capture_live(enabled=True)
-            self._update_status("hotkey")
-            logger.info("Hotkey override - activating tooltip scanner")
-        else:
-            trigger_idx = ocr.check_trigger_which(
-                [settings.trigger_region, settings.trigger_region2]
-            )
-            if trigger_idx is not None:
-                # Map chrome already checked above; inventory word alone is OK.
-                self._hotkey_override = False
-                self._in_raid = trigger_idx == 1  # region2 = in-raid
-                self.state = ScannerState.ACTIVE
-                self._trigger_miss_streak = 0
-                self._set_capture_live(enabled=True)
-                self._update_status("active")
-                context = "in-raid" if self._in_raid else "menu"
-                logger.info(
-                    "INVENTORY detected (%s) - activating tooltip scanner", context
-                )
-            else:
-                self._set_capture_live(enabled=False)
-                time.sleep(idle_interval)
-        self.stats.trigger_scans += 1
-        return False
+        return self._idle_inventory_tick(
+            hotkey_now=hotkey_now,
+            ocr=ocr,
+            settings=settings,
+            idle_interval=idle_interval,
+        )
 
     def _active_check_exit(
         self, *, hotkey_now: bool, ocr: OCREngine, settings: Settings
@@ -649,6 +776,7 @@ class Application:
         self._last_overlay_item: str | None = None
         self._map_mode_latched = False
         self._map_pins_active = False
+        self._topside_mode_latched = False
         self._map_refresh_busy = False
         self._map_motion_busy = False
         self._map_motion_timer: QTimer | None = None
@@ -672,6 +800,14 @@ class Application:
             on_quit=self.quit,
             on_left_click=self._toggle_map_window,
         )
+        self.event_hud = EventTimerHud()
+        # Live region from Destinations OCR (overrides EVENTS_REGION when set).
+        self._events_region_live: str | None = None
+        # Prefetch schedule so topside open is instant; refresh every 5 min.
+        self._prefetch_events_schedule()
+        self._events_refresh_timer = QTimer()
+        self._events_refresh_timer.timeout.connect(self._prefetch_events_schedule)
+        self._events_refresh_timer.start(300_000)
 
         # Debug overlay for visualizing capture area (separate from debug_mode)
         self.debug_overlay = None
@@ -751,7 +887,9 @@ class Application:
         elif status == "active":
             self.status.set_active()
         elif status == "map":
-            self.status.set_map()
+            self._refresh_map_status()
+        elif status == "topside":
+            self.status.set_topside()
         elif status == "hotkey":
             self.status.set_hotkey()
         elif status == "error":
@@ -860,6 +998,7 @@ class Application:
     def _on_map_mode(self, *, active: bool) -> None:
         """Enter/leave raid-map mode: in-game pins loop; F8 for filters."""
         if active:
+            self._on_topside_mode(active=False)
             if not self._map_mode_latched:
                 self._map_mode_latched = True
                 self._map_pins_active = True
@@ -868,7 +1007,7 @@ class Application:
                 self._map_motion_streak = 0
                 self.map_window.set_sync_status("watching")
                 self._schedule_map_motion_poll(immediate=True)
-            self.status.set_map()
+            self._refresh_map_status()
         else:
             self._map_mode_latched = False
             self._map_pins_active = False
@@ -880,6 +1019,60 @@ class Application:
             self.map_pins.hide()
             self.map_window.set_sync_status("idle")
 
+    def _on_topside_mode(self, *, active: bool) -> None:
+        """Show/hide Event Timer HUD while topside map-select is open."""
+        if not getattr(self, "event_hud", None):
+            return
+        if active:
+            if not self._topside_mode_latched:
+                self._topside_mode_latched = True
+                self._prefetch_events_schedule()
+            self.status.set_topside()
+            self.event_hud.show_for_topside()
+        else:
+            self._topside_mode_latched = False
+            self.event_hud.hide_hud()
+
+    def _on_events_schedule(self, snap: object) -> None:
+        if getattr(self, "event_hud", None):
+            self.event_hud.set_schedule(snap)  # type: ignore[arg-type]
+            if self._topside_mode_latched:
+                self.event_hud.show_for_topside()
+
+    def _on_destinations_selection(self, selection: object) -> None:
+        if not getattr(self, "event_hud", None) or not self._topside_mode_latched:
+            return
+        self.event_hud.set_selection(selection)  # type: ignore[arg-type]
+        self.event_hud.show_for_topside()
+        # Prefer the in-game Destinations region label over EVENTS_REGION default.
+        region = getattr(selection, "region", "") or ""
+        if region and region != getattr(self, "_events_region_live", None):
+            self._events_region_live = region
+            logger.info("Destinations region OCR → %s", region)
+            self._prefetch_events_schedule(region=region, force=True)
+
+    def _prefetch_events_schedule(
+        self, *, region: str | None = None, force: bool = False
+    ) -> None:
+        """Background refresh of MetaForge events-schedule (non-blocking)."""
+        use_region = region or getattr(self, "_events_region_live", None)
+
+        def _worker() -> None:
+            try:
+                from arc_helper.events_schedule import fetch_events_schedule
+
+                snap = fetch_events_schedule(region=use_region, force=force)
+                self.ui_queue.put(("events_schedule", snap))
+            except Exception as e:  # ruff: ignore[blind-except]
+                logger.debug("events-schedule prefetch failed: %s", e)
+
+        Thread(target=_worker, daemon=True, name="events-schedule").start()
+
+    def _refresh_map_status(self) -> None:
+        """Expand status pill with current tracked targets while MAP is open."""
+        self.map_window.push_filter_state()
+        self.status.set_map(self.map_filter.targets)
+
     def _cancel_map_timers(self) -> None:
         for attr in ("_map_motion_timer", "_map_settle_timer"):
             timer = getattr(self, attr)
@@ -889,10 +1082,12 @@ class Application:
 
     def _on_map_filter_change(self) -> None:
         """Filters changed in F8 window — redraw pins if the map is settled."""
-        if not self._map_pins_active:
-            return
-        self._map_pins_drawn_for_thumb = None
-        self._schedule_map_settle()
+        if self._map_pins_active:
+            self._refresh_map_status()
+            self._map_pins_drawn_for_thumb = None
+            self._schedule_map_settle()
+        elif self._map_mode_latched:
+            self._refresh_map_status()
 
     def _schedule_map_motion_poll(self, *, immediate: bool = False) -> None:
         if self._map_motion_timer is not None:
@@ -1035,7 +1230,15 @@ class Application:
             if screen is None:
                 continue
             sx, sy = screen
-            pins.append(OverlayPin(x=sx - left, y=sy - top, category=m.category))
+            pins.append(
+                OverlayPin(
+                    x=sx - left,
+                    y=sy - top,
+                    category=m.category,
+                    label=m.track_key or "",
+                    color=m.pin_color or "",
+                )
+            )
             if len(pins) >= cap:
                 break
         return pins
@@ -1062,12 +1265,16 @@ class Application:
             self.map_filter.map_id = reg.map_id
 
         # Warm Metaforge loose-spawn cache (network) before projecting pins.
-        needle = (state.item_filter or state.search or "").strip()
-        if needle:
+        # Prefer local cache hits; only hit the network per tracked target / search.
+        warm_names = list(state.targets)
+        search = (state.search or "").strip()
+        if search:
+            warm_names.append(search)
+        for needle in warm_names:
             try:
                 self.map_catalog.ensure_loose_spots(reg.map_id, needle)
             except Exception as e:  # ruff: ignore[blind-except]
-                logger.debug("Loose-spot ensure failed: %s", e)
+                logger.debug("Loose-spot ensure failed (%s): %s", needle, e)
 
         # Prefer pins near the visible viewport — a global sample of 16 often
         # lands entirely off-screen when the raid map is zoomed in.
@@ -1120,6 +1327,12 @@ class Application:
             self._on_map_thumb(msg[1])
         elif kind == "map_mode":
             self._on_map_mode(active=bool(msg[1]))
+        elif kind == "topside_mode":
+            self._on_topside_mode(active=bool(msg[1]))
+        elif kind == "events_schedule":
+            self._on_events_schedule(msg[1])
+        elif kind == "destinations_selection":
+            self._on_destinations_selection(msg[1])
 
     def _poll_map_hotkeys(self) -> None:
         """Check global map hotkeys (works while game has focus)."""
@@ -1210,11 +1423,13 @@ class Application:
             QTimer.singleShot(2500, self.status.set_scanning)
             return
         self.map_window.find_item(name)
-        self.status.set_info(f"Map filter: {name}")
-        QTimer.singleShot(2500, self.status.set_scanning)
-        if self._map_pins_active:
+        if self._map_pins_active or self._map_mode_latched:
+            self._refresh_map_status()
             self._map_pins_drawn_for_thumb = None
             self._schedule_map_settle()
+        else:
+            self.status.set_info(f"Map filter: {name}")
+            QTimer.singleShot(2500, self.status.set_scanning)
 
     def run(self) -> None:
         """Start the application."""
@@ -1311,11 +1526,16 @@ class Application:
         """Clean shutdown."""
         logger.info("Shutting down...")
         self._map_pins_active = False
+        self._topside_mode_latched = False
         self._cancel_map_timers()
         with suppress(Exception):
             self._ui_pump_timer.stop()
         with suppress(Exception):
+            self._events_refresh_timer.stop()
+        with suppress(Exception):
             self.map_pins.hide()
+        with suppress(Exception):
+            self.event_hud.hide_hud()
         stop_import_server()
         self.scanner.stop()
         with suppress(Exception):
