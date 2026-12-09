@@ -8,8 +8,10 @@ import pytest
 from arc_helper.map_data import MapMarker
 from arc_helper.map_data import MapMeta
 from arc_helper.map_filter import INGAME_PIN_CAP
+from arc_helper.map_filter import MapFilterMode
 from arc_helper.map_filter import MapFilterState
 from arc_helper.map_filter import resolve_markers
+from arc_helper.map_filter import resolve_search_markers
 from arc_helper.map_sync import ViewportRegistration
 from arc_helper.map_sync import apply_affine
 from arc_helper.map_sync import invert_affine
@@ -360,3 +362,73 @@ def test_quest_marker_labels_share_title():
     assert marker_label(objective) == (
         "What We Left Behind — Search 2 containers in the Raider Camp"
     )
+
+
+def test_filter_mode_switches_with_targets():
+    state = MapFilterState(map_id="dam", search="bastion")
+    assert state.mode is MapFilterMode.SEARCH
+    state.add_target("Bastion")
+    assert state.mode is MapFilterMode.TRACKING
+    state.remove_target("Bastion")
+    assert state.mode is MapFilterMode.SEARCH
+
+
+def test_tracking_mode_pins_ignore_search_while_search_markers_stay_browsable():
+    bastion = MapMarker(
+        id="m-bastion",
+        map_id="dam",
+        lat=1.0,
+        lng=1.0,
+        category="arc",
+        subcategory="bastion",
+        instance_name="Bastion",
+    )
+    leaper = MapMarker(
+        id="m-leaper",
+        map_id="dam",
+        lat=2.0,
+        lng=2.0,
+        category="arc",
+        subcategory="leaper",
+        instance_name="Leaper",
+    )
+
+    class _FakeCat:
+        def resolve_item_ref(self, _name: str, *, network: bool = False):
+            _ = network
+
+        def markers_for_item(self, _map_id: str, _name: str, *, origin=None, limit=None):
+            _ = (origin, limit)
+            return []
+
+        def query_markers(
+            self,
+            _map_id: str,
+            *,
+            categories=None,
+            search: str = "",
+            behind_locked_only: bool = False,
+            origin=None,
+            limit=None,
+        ):
+            _ = (categories, behind_locked_only, origin, limit)
+            all_m = [bastion, leaper]
+            if not search:
+                return all_m
+            needle = search.lower()
+            return [m for m in all_m if needle in m.instance_name.lower()]
+
+    cat = _FakeCat()
+    state = MapFilterState(map_id="dam", targets=["Bastion"], search="Leaper")
+    assert state.mode is MapFilterMode.TRACKING
+
+    pins = resolve_markers(cat, state, limit=50)
+    assert [m.id for m in pins] == ["m-bastion"]
+
+    results = resolve_search_markers(cat, state, limit=50)
+    assert [m.id for m in results] == ["m-leaper"]
+
+    # Empty search in tracking mode still browses all checked categories.
+    state.search = ""
+    browse = resolve_search_markers(cat, state, limit=50)
+    assert [m.id for m in browse] == ["m-bastion", "m-leaper"]

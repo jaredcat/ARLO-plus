@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from dataclasses import field
+from enum import StrEnum
 
 from .map_data import CATEGORIES
 from .map_data import MapCatalog
@@ -18,6 +19,13 @@ from .pin_color import target_color_key
 INGAME_PIN_CAP = 300
 
 
+class MapFilterMode(StrEnum):
+    """Display mode derived from whether any targets are tracked."""
+
+    SEARCH = "search"
+    TRACKING = "tracking"
+
+
 @dataclass
 class MapFilterState:
     """Search + category filters shared by MapWindow and in-game pins."""
@@ -28,6 +36,14 @@ class MapFilterState:
     targets: list[str] = field(default_factory=list)
     categories: set[str] = field(default_factory=lambda: set(CATEGORIES))
     locked_only: bool = False
+
+    @property
+    def mode(self) -> MapFilterMode:
+        return (
+            MapFilterMode.TRACKING
+            if _normalized_targets(self.targets)
+            else MapFilterMode.SEARCH
+        )
 
     def snapshot(self) -> MapFilterState:
         return MapFilterState(
@@ -126,6 +142,20 @@ def _resolve_one_target(
     ref = _item_ref(catalog, target)
     item_needle = ref[1] if ref else target
     markers = catalog.markers_for_item(map_id, item_needle, origin=origin, limit=None)
+    if ref is None:
+        # Non-item target (quest, location, marker name) — also match marker text.
+        seen = {m.id for m in markers}
+        for m in catalog.query_markers(
+            map_id,
+            categories=None,
+            search=target,
+            behind_locked_only=False,
+            origin=origin,
+            limit=None,
+        ):
+            if m.id not in seen:
+                seen.add(m.id)
+                markers.append(m)
     return _tag_markers(markers, track_key=track_key, color=color)
 
 
@@ -220,6 +250,38 @@ def _absorb_markers(
         out.append(marker)
 
 
+def resolve_search_markers(
+    catalog: MapCatalog,
+    state: MapFilterState,
+    *,
+    origin: tuple[float, float] | None = None,
+    limit: int = INGAME_PIN_CAP,
+    meta: MapMeta | None = None,
+) -> list[MapMarker]:
+    """Query markers for search/browse (free-text search or checked categories).
+
+    Ignores ``state.targets`` so the Results list stays browsable while tracking.
+    """
+    search = _normalized_search(state.search)
+    if not search:
+        return _checked_category_sample(
+            catalog, state, origin=origin, limit=limit, meta=meta
+        )
+    out: list[MapMarker] = []
+    seen: set[str] = set()
+    _absorb_markers(
+        _resolve_free_text(catalog, state.map_id, search, origin),
+        budget=limit,
+        meta=meta,
+        categories=state.categories,
+        keep_loose=False,
+        locked_only=state.locked_only,
+        seen=seen,
+        out=out,
+    )
+    return out[:limit]
+
+
 def resolve_markers(
     catalog: MapCatalog,
     state: MapFilterState,
@@ -230,28 +292,22 @@ def resolve_markers(
 ) -> list[MapMarker]:
     """Query markers for F8 preview and the in-game overlay.
 
-    With targets and/or free-text search: loose spawn clusters + loot-area tags,
-    plus free-text name hits. Category checkboxes post-filter the result (loose
-    clusters always kept while any target is tracked). Pin budget is split
-    across targets so the first item does not eat the whole cap.
-
-    With neither: a capped sample of the checked categories.
+    In ``TRACKING`` mode (any tracked targets): resolves only tracked targets
+    with per-target pin budgets and loose spawn clusters kept visible.
+    In ``SEARCH`` mode (no tracked targets): delegates to ``resolve_search_markers``.
     """
-    search = _normalized_search(state.search)
-    targets = _normalized_targets(state.targets)
-
-    if not search and not targets:
-        return _checked_category_sample(
+    if state.mode is MapFilterMode.SEARCH:
+        return resolve_search_markers(
             catalog, state, origin=origin, limit=limit, meta=meta
         )
 
+    targets = _normalized_targets(state.targets)
     # Color assignment for tracked targets (deterministic + collision nudge).
     key_for_target, colors = _target_color_plan(catalog, targets)
     per_target = max(1, limit // max(1, len(targets)))
 
     out: list[MapMarker] = []
     seen: set[str] = set()
-    keep_loose = bool(targets)
     for target in targets:
         color_key = key_for_target[target]
         chunk = _resolve_one_target(
@@ -267,23 +323,7 @@ def resolve_markers(
             budget=per_target,
             meta=meta,
             categories=state.categories,
-            keep_loose=keep_loose,
-            locked_only=state.locked_only,
-            seen=seen,
-            out=out,
-        )
-
-    if search:
-        # When both targets and free-text exist, free-text shares residual budget.
-        # If only free-text (no targets), use the full limit.
-        remaining = max(1, limit - len(out))
-        budget = limit if not targets else remaining
-        _absorb_markers(
-            _resolve_free_text(catalog, state.map_id, search, origin),
-            budget=budget,
-            meta=meta,
-            categories=state.categories,
-            keep_loose=keep_loose,
+            keep_loose=True,
             locked_only=state.locked_only,
             seen=seen,
             out=out,

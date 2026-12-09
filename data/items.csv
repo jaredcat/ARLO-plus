@@ -123,6 +123,7 @@ Amplified Renegade (More Reload),Keep,,Equippable Weapon,20800,1
 Amplified Renegade (Scoped),Keep,,Equippable Weapon,20800,1
 Anchor (Backpack Charm),Sell,,,,
 Anchor (Outfit),Sell,,,,
+Anchor Beard (Facial Hair),Sell,,,,
 Ancient Fort Security Code,Keep,,Unlocks locked areas,,1
 Anemometer (Backpack Charm),Sell,,,,
 Angled Grip I,Keep,6x Plastic Parts,Equippable Mods,640,1
@@ -186,7 +187,7 @@ Bandage,Use,2x Fabric,Quick Use consumable,250,5
 Bandaid Cheek (Face Style),Sell,,,,
 Bandaid Nose (Face Style),Sell,,,,
 Bandit (Backpack),Sell,,,,
-Banjo,Use,,Quick Use consumable,1000,1
+Banjo,Use,1x Steel Cable,Quick Use consumable,1000,1
 Banjo Blueprint,Keep,,"Learn, sell, or trade to other players",,1
 Banshee (Outfit),Sell,,,,
 Banshee Helmet (Scrappy Outfit),Sell,,,,
@@ -239,6 +240,7 @@ Beam Resonance Tech,Sell,,,,1
 Beanie (Scrappy Outfit),Sell,,,,
 Beekeeper (Emote),Sell,,,,
 Beekeeper's Veil (Scrappy Outfit),Sell,,,,
+Bell Bearer (Raider Tool),Sell,,,,
 Bent Clothes Hanger,Sell,,,640,15
 Bettina Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
 Bettina I,Keep,,Equippable Weapon,8000,1
@@ -258,7 +260,7 @@ Blaze Grenade,Use,"4x Metal Parts, 2x Oil",Quick Use consumable,1600,5
 Blaze Grenade Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
 Blaze Grenade Trap,Use,,Quick Use consumable,1000,3
 Blindspot (Outfit),Sell,,,,
-Bloated Tuna Can,Sell,,,1000,15
+Bloated Tuna Can,Keep until uses complete; sell after,,Projects: Flickering Flames 2026 4 (2x),1000,15
 Blown Fuses,Sell,,,640,10
 Blue (Radio Renegade Color),Sell,,,,
 Blue Eye Stripe (Face Style),Sell,,,,
@@ -311,7 +313,7 @@ Bucket (Backpack Attachment),Sell,,,,
 Bucket (Scrappy Outfit),Sell,,,,
 Buff Rock (Scrappy Appearance),Sell,,,,
 Buh-bye! (Emote),Sell,,,,
-Bully Fragmenter,Keep until uses complete; recycle after,"1x ARC Alloy, 1x Explosive Compound","Workshop: Research Station 3 (6x); Quests: Bait Fetch Blast (1x); Research: Anvil Blueprint (5x); Quests: Bait, Fetch, Blast (1x)",5000,3
+Bully Fragmenter,Keep until uses complete; recycle after,"1x ARC Alloy, 1x Explosive Compound","Workshop: Research Station 3 (6x); Quests: Bait, Fetch, Blast (1x); Research: Anvil Blueprint (5x); Projects: Flickering Flames 2026 4 (2x)",5000,3
 Bulwark Stencil,Sell,,,5000,1
 Buoy (Backpack Charm),Sell,,,,
 Bureau Ceiling Lamp,Sell,,,,
@@ -333,13 +335,14 @@ Burnt-out Candles,Sell,,,640,15
 Burst Assembly Recovery,Sell,,,,1
 Buzzcut (Hair),Sell,,,,
 Cable Stripper,Keep,2x Metal Parts,Workshop: Outpost Room 1 (3x),270,15
+Caesar Cut (Hair),Sell,,,,
 Cafeteria Table,Sell,,,,
 Cafeteria Table Design,Sell,,,5000,1
 Calculator,Keep,"1x Wires, 2x Plastic Parts",Workshop: Research Station 2 (3x),640,3
 Camera Lens,Keep until uses complete; recycle after,8x Plastic Parts,Research: Osprey Blueprint (1x),640,5
 Can't Hear You (Emote),Sell,,,,
 Candle Holder,Crafting item,8x Metal Parts,Used in crafting,640,3
-Candleberries,Keep,2x Assorted Seeds,"Projects: Flickering Flames 2026 1 (5x), Flickering Flames 2026 2 (10x)",460,10
+Candleberries,Keep,2x Assorted Seeds,"Projects: Flickering Flames 2026 1 (5x), Flickering Flames 2026 2 (10x), Flickering Flames 2026 4 (15x), Flickering Flames 2026 5 (15x)",460,10
 Canister,Keep,3x Plastic Parts,"Research: Extended Medium Mag II Blueprint (3x), Looting Mk. 3 (Safekeeper) Blueprint (5x)",300,15
 Canned Tomatoes (Backpack Charm),Sell,,,,
 Cans (Backpack Attachment),Sell,,,,
@@ -357,6 +360,8 @@ Carrion (Outfit),Sell,,,,
 Carrion Helmet (Scrappy Outfit),Sell,,,,
 Cartographer (Backpack),Sell,,,,
 Cassette Player (Backpack Charm),Sell,,,,
+Cast Iron Stove,Sell,,,,
+Cast Iron Stove Design,Sell,,,,1
 Castaway (Outfit),Sell,,,,
 Cat Bed,Keep until uses complete; sell after,,Workshop: Scrappy 4 (1x),1000,3
 Cauldron (Backpack Attachment),Sell,,,,
@@ -377,6 +382,7 @@ Chattering Teeth (Backpack Charm),Sell,,,,
 Check Compass (Emote),Sell,,,,
 Cheer (Emote),Sell,,,,
 Chemicals,Keep,,"Workshop: Explosives Station 1 (50x); Research: Remote Raider Flare Blueprint (25x), Vita Spray Blueprint (50x)",50,50
+Chicken Taunt (Emote),Sell,,,,
 Choo-Choo (Emote),Sell,,,,
 Circular Saw (Backpack Attachment),Sell,,,,
 Clap Prayer (Emote),Sell,,,,
@@ -521,7 +527,7 @@ Embedded Blast Engineering,Sell,,,,1
 Emperor Beacon,Use,,Quick Use consumable,1000,3
 Emperor Gateway Conduit,Keep,,Unlocks locked areas,1000,1
 Emperor Gateway Conduit Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
-Emperor Modulator,Keep,,Workshop: Gunsmith 3 (1x),7000,1
+Emperor Modulator,Keep,,Workshop: Gunsmith 4 (1x) Gunsmith 3 (1x),7000,1
 Empty Wine Bottle,Sell,,,1000,5
 Empty Wine Bottle (Backpack Charm),Sell,,,,
 Empyrean Stencil,Sell,,,5000,1
@@ -537,7 +543,8 @@ ESR Analyzer,Keep until uses complete; sell after,,Quests: A Reveal In Ruins (1x
 Exodus Modules,Keep,"2x Magnet, 2x Processor",Projects: Trophy Display 5 (5x),2750,3
 Exodus Technical Handbook,Keep until uses complete; then convert to research points,,Workshop: Research Station 3 (3x); Converts to 150 Research Points,1000,5
 Experimental Seed Sample,Keep until uses complete; sell after,,Quests: The Root of the Matter (1x),100,1
-Expired Pasta,Sell,,,1000,15
+Expired Override Code,Keep,,Unlocks locked areas,100,1
+Expired Pasta,Keep until uses complete; sell after,,Projects: Flickering Flames 2026 5 (2x),1000,15
 Expired Respirator,Keep until uses complete; recycle after,"4x Fabric, 8x Rubber Parts",Projects: Trophy Display 2 (3x),640,3
 Expired Security Code,Keep,,Unlocks locked areas,10,1
 Explosive Compound,Keep,1x Crude Explosives,Workshop: Explosives Station 3 (5x),1000,5
@@ -564,6 +571,7 @@ Extended Shotgun Mag II,Keep,"1x Mechanical Components, 1x Steel Spring",Equippa
 Extended Shotgun Mag II Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
 Extended Shotgun Mag III,Keep,"1x Mod Components, 2x Steel Spring",Equippable Mods,5000,1
 Extended Shotgun Mag III Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
+Exuvia Stencil,Sell,,,5000,1
 Eye Band (Face Style),Sell,,,,
 Eye Scar (Face Style),Sell,,,,
 Eye Stripe (Face Style),Sell,,,,
@@ -595,7 +603,7 @@ Faculty Dresser Design,Sell,,,5000,1
 Faded Flush (Aviator Color),Sell,,,,
 Faded Photograph,Sell,,,640,15
 Familiar Duck,Sell,,,7000,15
-Fancy Plate,Sell,,,7000,3
+Fancy Plate,Keep until uses complete; sell after,,Projects: Flickering Flames 2026 5 (2x),7000,3
 Fax Machine (Backpack Attachment),Sell,,,,
 Fax Machine - Black Yellow (Backpack Attachment),Sell,,,,
 Fencer Glasses (Scrappy Outfit),Sell,,,,
@@ -636,7 +644,7 @@ Flirty Greeting (Emote),Sell,,,,
 Floor Lamp,Sell,,,,
 Floor Lamp Design,Sell,,,5000,1
 Floppy Disk (Backpack Charm),Sell,,,,
-Flow Controller,Keep until uses complete; recycle after,"1x Advanced Mechanical Components, 1x Sensors",Quests: Snap And Salvage (1x),3000,3
+Flow Controller,Keep until uses complete; recycle after,"1x Advanced Mechanical Components, 1x Sensors",Quests: Snap and Salvage (1x),3000,3
 Flushing Terminal Key,Keep until uses complete; sell after,,Quests: The Stench of Corruption (1x),100,1
 Fluted Rotor Core,Keep,,"Amplify: Renegade Scoped (4x), Jupiter Scoped (4x), Hairpin Sprint Shooting (4x), Burletta Sprint Shooting (4x), Canto Sprint Shooting (4x), Rascal Sprint Shooting (4x), Osprey Ergonomic Bolt (3x), Jupiter Ergonomic Bolt (3x)",5000,3
 Food Wrapper,Sell,,,640,15
@@ -656,6 +664,7 @@ Fruit Mix,Use,,Quick Use consumable,1800,5
 Frying Pan,Crafting item,8x Metal Parts,Used in crafting,640,3
 Fuel Canister (Backpack Attachment),Sell,,,,
 Fuel Jockey (Backpack),Sell,,,,
+Fulgurite Stencil,Sell,,,5000,1
 Full Beard (Facial Hair),Sell,,,,
 G-Suit (Outfit),Sell,,,,
 Game Console (Backpack Attachment),Sell,,,,
@@ -692,7 +701,7 @@ Glove Tug (Emote),Sell,,,,
 Glowsticks (Backpack Charm),Sell,,,,
 Goalie (Outfit),Sell,,,,
 Goggles (Radio Renegade Variant),Sell,,,,
-Golden Olive Stencil,Sell,,,5000,
+Golden Olive Stencil,Sell,,,5000,1
 Golden Rubber Duck (Backpack Charm),Sell,,,,
 Gothic Graffiti (Aviator Color),Sell,,,,
 Gourd (Backpack Charm),Sell,,,,
@@ -718,7 +727,7 @@ Hand Drill,Keep,1x Mechanical Components,Workshop: Outpost Room 2 (3x),640,3
 Hand Signals (Emote),Sell,,,,
 Handheld Lamp (Backpack Charm),Sell,,,,
 Happy Jig (Emote),Sell,,,,
-Harmonica,Use,,Quick Use consumable,1000,1
+Harmonica,Use,4x Metal Parts,Quick Use consumable,1000,1
 Harmonica (Backpack Charm),Sell,,,,
 Hawker (Outfit),Sell,,,,
 Headphones,Crafting item,"7x Rubber Parts, 1x Speaker Component",Used in crafting,1000,3
@@ -783,7 +792,7 @@ Industrial Charger,Crafting item,"5x Metal Parts, 1x Voltage Converter",Used in 
 Industrial Magnet,Crafting item,"2x Magnet, 4x Metal Parts",Used in crafting,1000,3
 Infrared Transmitter (Backpack Attachment),Sell,,,,
 Instant Film Camera (Backpack Charm),Sell,,,,
-Insulation Roll,Keep until uses complete; recycle after,2x Durable Cloth,Workshop: Outpost Room 3 (3x),3000,3
+Insulation Roll,Keep until uses complete; recycle after,2x Durable Cloth,Workshop: Outpost Room 3 (3x); Projects: Flickering Flames 2026 4 (2x),3000,3
 Integrated Binoculars,Use,,Quick Use consumable,,1
 Integrated Defibrillator,Use,,Quick Use consumable,,1
 Integrated Shield Recharger,Use,,Quick Use consumable,,1
@@ -794,15 +803,6 @@ Jolt Mine Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
 Joystick - Black Yellow (Backpack Charm),Sell,,,,
 Junior (Outfit),Sell,,,,
 Junkyard Astronaut (Outfit),Sell,,,,
-Jupiter,Keep,,Equippable Weapon,27500,1
-Jupiter Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
-Just Stop (Emote),Sell,,,,
-Kabuki Face Paint (Face Style),Sell,,,,
-Kettle I,Keep,"3x Metal Parts, 2x Rubber Parts",Equippable Weapon,840,1
-Kettle II,Keep,"6x Metal Parts, 6x Rubber Parts",Equippable Weapon,2000,1
-Kettle III,Keep,"12x Metal Parts, 1x Simple Gun Parts",Equippable Weapon,3000,1
-Kettle IV,Keep,"2x Mechanical Components, 2x Simple Gun Parts",Equippable Weapon,5000,1
-Keyboard - Black Yellow (Backpack Attachment),Sell,,,,
 Kinetic Converter,Keep,"1x Mod Components, 2x Duct Tape",Equippable Mods,7000,1
 Kraken Tattoo (Face Style),Sell,,,,
 Lab Ceiling Light,Sell,,,,
@@ -855,12 +855,12 @@ Macrame (Outfit),Sell,,,,
 Maestro (Outfit),Sell,,,,
 Magazine Geometry 101,Sell,,,,1
 Magnet,Keep,2x Metal Parts,Topside Material - crafting ingredient,300,15
-Magnetic Accelerator,Keep,"1x Advanced Mechanical Components, 1x ARC Motion Core",Workshop: Gunsmith 3 (3x); Crafting: Dolabra (3x); Projects: Trophy Display 4 (10x),5500,3
-Magnetron,Keep until uses complete; recycle after,"1x Magnetic Accelerator, 1x Steel Spring",Quests: Snap And Salvage (1x),6000,3
+Magnetic Accelerator,Keep,"1x Advanced Mechanical Components, 1x ARC Motion Core",Workshop: Gunsmith 4 (3x) Gunsmith 3 (3x); Crafting: Dolabra (3x); Projects: Trophy Display 4 (10x),5500,3
+Magnetron,Keep until uses complete; recycle after,"1x Magnetic Accelerator, 1x Steel Spring",Quests: Snap and Salvage (1x),6000,3
 Mailbox (Backpack Attachment),Sell,,,,
 Major Aiva's Mementos,Keep until uses complete; sell after,,Quests: The Major’s Footlocker (1x),100,1
 Major Aiva's Patch,Keep until uses complete; sell after,,Quests: Echoes of Victory Ridge (1x),100,1
-Malocchio Stencil,Sell,,,5000,
+Malocchio Stencil,Sell,,,5000,1
 Maps (Backpack Attachment),Sell,,,,
 Marano Market Business Card,Sell,,,100,1
 Marco (Outfit),Sell,,,,
@@ -1048,7 +1048,7 @@ Purple Glam (Face Style),Sell,,,,
 Queen Reactor,Keep until uses complete; recycle after,"1x Magnetic Accelerator, 1x Power Rod","Quests: Nothing Gained (1x); Amplify: Aphelion Charged Burst (2x), Burletta Burst Fire (2x), Equalizer Ramping Damage (3x); Projects: Trophy Display 4 (3x)",11000,1
 Rabbit's Foot (Backpack Charm),Sell,,,,
 Rachetta (Outfit),Sell,,,,
-Radial Press,Keep,1x Advanced Mechanical Components,Workshop: Gunsmith 3 (3x),3000,3
+Radial Press,Keep,1x Advanced Mechanical Components,Workshop: Gunsmith 4 (3x) Gunsmith 3 (3x),3000,3
 Radio,Keep until uses complete; recycle after,"1x Sensors, 1x Speaker Component",Research: Trigger 'Nade Blueprint (2x),1000,3
 Radio (Backpack Charm),Sell,,,,
 Radio Mountaineer (Backpack),Sell,,,,
@@ -1341,7 +1341,7 @@ Sturdy Weapon Rack Design,Sell,,,5000,1
 Subterranean (Outfit),Sell,,,,
 Succulent (Backpack Charm),Sell,,,,
 Sundial (Backpack Charm),Sell,,,,
-Sundog Stencil,Sell,,,5000,
+Sundog Stencil,Sell,,,5000,1
 Surge Coil,Use,"1x Electrical Components, 1x Sensors",Quick Use consumable,2100,3
 Surge Coil Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
 Surge Shield Recharger,Use,1x Electrical Components,Quick Use consumable,1200,5
@@ -1366,7 +1366,7 @@ Tangerine (Warden Color),Sell,,,,
 Targeted Component Trial,Sell,,,,1
 Tattered ARC Lining,Crafting item,12x Fabric,Used in crafting,640,3
 Tattered Clothes,Crafting item,11x Fabric,Used in crafting,640,3
-Taurus Stencil,Sell,,,5000,
+Taurus Stencil,Sell,,,5000,1
 Team Up? (Emote),Sell,,,,
 Telemetry Transceiver,Crafting item,"1x Advanced Electrical Components, 1x Processor",Used in crafting,3000,3
 Tellurion,Sell,,,7000,1
@@ -1434,7 +1434,7 @@ Urchin Harvester (Backpack),Sell,,,,
 Valente (Outfit),Sell,,,,
 Vanguard (Outfit),Sell,,,,
 Vanguard Helmet (Scrappy Outfit),Sell,,,,
-Vaporizer Regulator,Keep until uses complete; recycle after,"1x Advanced Electrical Components, 2x ARC Circuitry",Crafting: Dolabra (2x),6000,3
+Vaporizer Regulator,Keep until uses complete; recycle after,"1x Advanced Electrical Components, 2x ARC Circuitry",Crafting: Dolabra (2x); Projects: Flickering Flames 2026 5 (2x),6000,3
 Vase,Sell,,,3000,3
 Velati (Outfit),Sell,,,,
 Venator Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1

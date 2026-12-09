@@ -51,6 +51,7 @@ from arc_helper.map_data import marker_label
 from arc_helper.map_data import reference_path
 from arc_helper.map_filter import MapFilterState
 from arc_helper.map_filter import resolve_markers
+from arc_helper.map_filter import resolve_search_markers
 from arc_helper.pin_color import assign_target_colors
 from arc_helper.pin_color import target_color_key
 
@@ -134,6 +135,7 @@ class MapWindow(QWidget):
         self.current_map_id = self.filter_state.map_id
         self._meta: MapMeta | None = None
         self._markers: list[MapMarker] = []
+        self._result_markers: list[MapMarker] = []
         self._base_image: Image.Image | None = None
         self._base_image_mtime: float | None = None
         self._player: tuple[float, float, float | None] | None = None
@@ -198,7 +200,9 @@ class MapWindow(QWidget):
         self._search.setPlaceholderText("item or marker…")
         self._search.setCompleter(self._completer)
         self._search.returnPressed.connect(self._add_from_search)
-        self._search.textChanged.connect(self._on_search_key)
+        # textEdited (not textChanged) so arrowing through QCompleter doesn't
+        # re-query suggestions and collapse the popup to a single entry.
+        self._search.textEdited.connect(self._on_search_key)
         top_l.addWidget(self._search, stretch=1)
 
         add_btn = QPushButton("Add")
@@ -213,9 +217,7 @@ class MapWindow(QWidget):
         sync_row.setStyleSheet(f"background: {PANEL};")
         sync_l = QHBoxLayout(sync_row)
         sync_l.setContentsMargins(8, 2, 8, 2)
-        self._track_status = QLabel("Tracking 0")
-        self._track_status.setStyleSheet(f"color: {FG_DIM};")
-        sync_l.addWidget(self._track_status, stretch=1)
+        sync_l.addStretch(1)
         self._sync_status = QLabel("Sync: none")
         self._sync_status.setStyleSheet(f"color: {FG_DIM};")
         sync_l.addWidget(self._sync_status)
@@ -263,7 +265,8 @@ class MapWindow(QWidget):
         side.setFixedWidth(240)
         side.setStyleSheet(f"background: {PANEL};")
         side_l = QVBoxLayout(side)
-        side_l.addWidget(QLabel("Tracking"))
+        self._track_label = QLabel("Tracking 0")
+        side_l.addWidget(self._track_label)
         self._track_list = QListWidget()
         self._track_list.setMaximumHeight(140)
         self._track_list.itemDoubleClicked.connect(self._remove_track_item)
@@ -275,6 +278,7 @@ class MapWindow(QWidget):
         side_l.addWidget(QLabel("Results"))
         self._results = QListWidget()
         self._results.currentRowChanged.connect(self._on_result_select)
+        self._results.itemDoubleClicked.connect(self._add_from_result)
         side_l.addWidget(self._results, stretch=1)
         self._count_label = QLabel("")
         self._count_label.setStyleSheet(f"color: {FG_DIM};")
@@ -402,6 +406,7 @@ class MapWindow(QWidget):
         self._update_track_status()
         if not self.catalog or not self.filter_state.map_id:
             self._markers = []
+            self._result_markers = []
             self._fill_results()
             self._redraw()
             self._schedule_filter_notify()
@@ -410,6 +415,13 @@ class MapWindow(QWidget):
         if self._player:
             origin = (self._player[0], self._player[1])
         self._markers = resolve_markers(
+            self.catalog,
+            self.filter_state,
+            origin=origin,
+            limit=MAX_PINS,
+            meta=self._meta,
+        )
+        self._result_markers = resolve_search_markers(
             self.catalog,
             self.filter_state,
             origin=origin,
@@ -467,9 +479,8 @@ class MapWindow(QWidget):
 
     def _fill_results(self) -> None:
         self._results.clear()
-        show_loot = bool(self.filter_state.targets or self._free_search)
-        for m in self._markers[:200]:
-            label = marker_label(m, with_loot=show_loot and bool(m.loot_areas))
+        for m in self._result_markers[:200]:
+            label = marker_label(m, with_loot=False)
             dist = f"  ({m.distance:.0f})" if m.distance is not None else ""
             self._results.addItem(f"{label}{dist}")
         total = len(self._markers)
@@ -479,10 +490,29 @@ class MapWindow(QWidget):
         self._count_label.setText(f"{total} pins{extra}")
 
     def _on_result_select(self, row: int) -> None:
-        if row < 0 or row >= len(self._markers):
+        if row < 0 or row >= len(self._result_markers):
             return
-        m = self._markers[row]
+        m = self._result_markers[row]
         self.center_on_latlng(m.lat, m.lng)
+
+    def _add_from_result(self, _item: QListWidgetItem) -> None:
+        row = self._results.currentRow()
+        if row < 0 or row >= len(self._result_markers):
+            return
+        m = self._result_markers[row]
+        name = marker_label(m, with_loot=False).strip()
+        if not name:
+            return
+        canonical = name
+        if self.catalog:
+            ref = self.catalog.resolve_item_ref(name, network=False)
+            if ref:
+                canonical = ref[1]
+        self.filter_state.add_target(canonical)
+        self._free_search = ""
+        self._search.clear()
+        self._rebuild_track_list()
+        self.refresh_markers()
 
     def select_map(self, map_id: str) -> None:
         mid = (map_id or "").strip()
@@ -550,19 +580,15 @@ class MapWindow(QWidget):
         text = self._search.text().strip()
         if not text:
             return
-
+        canonical = text
         if self.catalog:
             ref = self.catalog.resolve_item_ref(text, network=False)
             if ref:
                 canonical = ref[1]
-                self.filter_state.add_target(canonical)
-                self._free_search = ""
-                self._search.clear()
-                self._rebuild_track_list()
-                self.refresh_markers()
-                return
-        # Unresolved → one-off free-text marker search (not a track chip).
-        self._free_search = text
+        self.filter_state.add_target(canonical)
+        self._free_search = ""
+        self._search.clear()
+        self._rebuild_track_list()
         self.refresh_markers()
 
     def _clear_all(self) -> None:
@@ -610,16 +636,7 @@ class MapWindow(QWidget):
         self._update_track_status()
 
     def _update_track_status(self) -> None:
-        n = len(self.filter_state.targets)
-        track_preview = 3
-        names = ", ".join(self.filter_state.targets[:track_preview])
-        extra = f" +{n - track_preview}" if n > track_preview else ""
-        if n and names:
-            self._track_status.setText(f"Tracking {n}: {names}{extra}")
-        elif self._free_search:
-            self._track_status.setText(f"Search: {self._free_search}")
-        else:
-            self._track_status.setText("Tracking 0")
+        self._track_label.setText(f"Tracking {len(self.filter_state.targets)}")
 
     def _on_search_key(self, text: str) -> None:
         self._suggest_timer.start(80)
