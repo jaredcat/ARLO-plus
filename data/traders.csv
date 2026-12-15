@@ -107,17 +107,20 @@ apollo,Apollo,trigger-nade,Trigger 'Nade,3k
 apollo,Apollo,smoke-grenade,Smoke Grenade,3k
 apollo,Apollo,blaze-grenade,Blaze Grenade,4.8k
 apollo,Apollo,surge-coil,Surge Coil,6.3k
-nomadic-envoys,Nomadic Envoys,bucket,Bucket,25k
-nomadic-envoys,Nomadic Envoys,eyeliner,Eyeliner,12k
-nomadic-envoys,Nomadic Envoys,silver-teaspoon-set,Silver Teaspoon Set,6k
-nomadic-envoys,Nomadic Envoys,candleberries,Candleberries,6k
-nomadic-envoys,Nomadic Envoys,kettle-iv,Kettle IV,15k
+nomadic-envoys,Nomadic Envoys,toy-plane,Toy Plane,4k
+nomadic-envoys,Nomadic Envoys,fireball-burner,Fireball Burner,
+nomadic-envoys,Nomadic Envoys,vaporizer-regulator,Vaporizer Regulator,
+nomadic-envoys,Nomadic Envoys,firefly-burner,Firefly Burner,
+nomadic-envoys,Nomadic Envoys,memorialist,Memorialist,60k
+nomadic-envoys,Nomadic Envoys,snowball,Snowball,3k
+nomadic-envoys,Nomadic Envoys,harmonica,Harmonica,9k
+nomadic-envoys,Nomadic Envoys,silver-teaspoon-set,Silver Teaspoon Set,9k
+nomadic-envoys,Nomadic Envoys,mountaineers-detector,Mountaineer's Detector,9k
+nomadic-envoys,Nomadic Envoys,stiletto-ii,Stiletto II,20k
 nomadic-envoys,Nomadic Envoys,anvil-ii,Anvil II,20k
-nomadic-envoys,Nomadic Envoys,fancy-plate,Fancy Plate,15k
-nomadic-envoys,Nomadic Envoys,deadline,Deadline,30k
+nomadic-envoys,Nomadic Envoys,wolfpack,Wolfpack,30k
 nomadic-envoys,Nomadic Envoys,hullcracker-ii,Hullcracker II,30k
-nomadic-envoys,Nomadic Envoys,fossilized-lightning,Fossilized Lightning,30k
-nomadic-envoys,Nomadic Envoys,kinetic-converter,Kinetic Converter,60k
+nomadic-envoys,Nomadic Envoys,silencer-iii,Silencer III,15k
 nomadic-envoys,Nomadic Envoys,25-raider-tokens,×25 Raider Tokens,150k
 nomadic-envoys,Nomadic Envoys,assessor-matrix,Assessor Matrix,
 nomadic-envoys,Nomadic Envoys,bastion-cell,Bastion Cell,
@@ -126,26 +129,34 @@ nomadic-envoys,Nomadic Envoys,bully-fragmenter,Bully Fragmenter,
 nomadic-envoys,Nomadic Envoys,leaper-pulse-unit,Leaper Pulse Unit,
 nomadic-envoys,Nomadic Envoys,rocketeer-driver,Rocketeer Driver,
 nomadic-envoys,Nomadic Envoys,turbine-compressor,Turbine Compressor,
-nomadic-envoys,Nomadic Envoys,vaporizer-regulator,Vaporizer Regulator,
 nomadic-envoys,Nomadic Envoys,bronze-statuette,Bronze Statuette,
 nomadic-envoys,Nomadic Envoys,matriarch-reactor,Matriarch Reactor,
 nomadic-envoys,Nomadic Envoys,queen-reactor,Queen Reactor,
-nomadic-envoys,Nomadic Envoys,fireball-burner,Fireball Burner,
 nomadic-envoys,Nomadic Envoys,pop-trigger,Pop Trigger,
 nomadic-envoys,Nomadic Envoys,skulker-targeter,Skulker Targeter,
 nomadic-envoys,Nomadic Envoys,snitch-scanner,Snitch Scanner,
 nomadic-envoys,Nomadic Envoys,spotter-relay,Spotter Relay,
 nomadic-envoys,Nomadic Envoys,tick-pod,Tick Pod,
 nomadic-envoys,Nomadic Envoys,comet-igniter,Comet Igniter,
-nomadic-envoys,Nomadic Envoys,firefly-burner,Firefly Burner,
 nomadic-envoys,Nomadic Envoys,hornet-driver,Hornet Driver,
 nomadic-envoys,Nomadic Envoys,sentinel-firing-core,Sentinel Firing Core,
 nomadic-envoys,Nomadic Envoys,shredder-gyro,Shredder Gyro,
 nomadic-envoys,Nomadic Envoys,surveyor-vault,Surveyor Vault,
+nomadic-envoys,Nomadic Envoys,wasp-driver,Wasp Driver,
 nomadic-envoys,Nomadic Envoys,arc-powercell,ARC Powercell,
+nomadic-envoys,Nomadic Envoys,damaged-arc-powercell,Damaged ARC Powercell,
+nomadic-envoys,Nomadic Envoys,damaged-fireball-burner,Damaged Fireball Burner,
+nomadic-envoys,Nomadic Envoys,damaged-hornet-driver,Damaged Hornet Driver,
+nomadic-envoys,Nomadic Envoys,damaged-leaper-pulse-unit,Damaged Leaper Pulse Unit,
+nomadic-envoys,Nomadic Envoys,damaged-rocketeer-driver,Damaged Rocketeer Driver,
+nomadic-envoys,Nomadic Envoys,damaged-tick-pod,Damaged Tick Pod,
+nomadic-envoys,Nomadic Envoys,damaged-wasp-driver,Damaged Wasp Driver,
 nomadic-envoys,Nomadic Envoys,arc-alloy,ARC Alloy,
 nomadic-envoys,Nomadic Envoys,burned-arc-circuitry,Burned ARC Circuitry,
+nomadic-envoys,Nomadic Envoys,damaged-arc-motion-core,Damaged ARC Motion Core,
+nomadic-envoys,Nomadic Envoys,dried-out-arc-resin,Dried-Out ARC Resin,
 nomadic-envoys,Nomadic Envoys,impure-arc-coolant,Impure ARC Coolant,
+nomadic-envoys,Nomadic Envoys,tattered-arc-lining,Tattered ARC Lining,
 nomadic-envoys,Nomadic Envoys,advanced-arc-powercell,Advanced ARC Powercell,
 nomadic-envoys,Nomadic Envoys,arc-circuitry,ARC Circuitry,
 nomadic-envoys,Nomadic Envoys,arc-coolant,ARC Coolant,
@@ -158,3 +169,5 @@ nomadic-envoys,Nomadic Envoys,arc-conductive-coupler,ARC Conductive Coupler,
 nomadic-envoys,Nomadic Envoys,arc-data-module,ARC Data Module,
 nomadic-envoys,Nomadic Envoys,arc-insulated-coupler,ARC Insulated Coupler,
 nomadic-envoys,Nomadic Envoys,arc-plated-coupler,ARC Plated Coupler,
+nomadic-envoys,Nomadic Envoys,amplification-module-mk-i,Amplification Module Mk. I,
+nomadic-envoys,Nomadic Envoys,amplification-module-mk-v,Amplification Module Mk. V,
