@@ -11,7 +11,7 @@ Adrenaline Shot,Keep,"1x Chemicals, 1x Plastic Parts",Research: Defibrillator Bl
 Advanced ARC Powercell,Keep,2x ARC Powercell,"Research: Jolt Mine Blueprint (3x), Tactical Mk. 3 (Defensive) Blueprint (2x)",640,5
 Advanced Camera,Use,1x Calculator,Quick Use consumable,1000,1
 Advanced Camera Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
-Advanced Electrical Components,Keep,"1x Electrical Components, 1x Wires","Workshop: Gear Bench 3 (5x) Utility Station 3 (5x); Research: Powered Descender Blueprint (1x); Projects: Outpost (3x), Flickering Flames 2026 2 (5x)",1750,5
+Advanced Electrical Components,Keep,"1x Electrical Components, 1x Wires",Workshop: Gear Bench 3 (5x) Utility Station 3 (5x); Research: Powered Descender Blueprint (1x); Projects: Outpost (3x),1750,5
 Advanced Mechanical Components,Keep,"1x Mechanical Components, 1x Steel Spring","Workshop: Gunsmith 3 (5x); Research: Complex Gun Parts Blueprint (1x), Silencer II Blueprint (1x), Vertical Grip III Blueprint (1x)",1750,5
 Adventurer (Backpack),Sell,,,,
 Aeronaut (Outfit),Sell,,,,
@@ -234,7 +234,7 @@ Battered Stash,Sell,,,,
 Battered Stash Design,Sell,,,5000,1
 Battered Weapon Rack,Sell,,,,
 Battered Weapon Rack Design,Sell,,,5000,1
-Battery,Keep,2x Metal Parts,Quests: After Rain Comes (2x) Clamoring for Attention (1x) Trash Into Treasure (1x); Research: Surge Coil Blueprint (10x); Projects: Flickering Flames 2026 1 (10x),250,15
+Battery,Keep,2x Metal Parts,Quests: After Rain Comes (2x) Clamoring for Attention (1x) Trash Into Treasure (1x); Research: Surge Coil Blueprint (10x),250,15
 Batting Helmet (Scrappy Outfit),Sell,,,,
 Beam Resonance Tech,Sell,,,,1
 Beanie (Scrappy Outfit),Sell,,,,
@@ -313,7 +313,7 @@ Bucket (Backpack Attachment),Sell,,,,
 Bucket (Scrappy Outfit),Sell,,,,
 Buff Rock (Scrappy Appearance),Sell,,,,
 Buh-bye! (Emote),Sell,,,,
-Bully Fragmenter,Keep until uses complete; recycle after,"1x ARC Alloy, 1x Explosive Compound","Workshop: Research Station 3 (6x); Quests: Bait, Fetch, Blast (1x); Research: Anvil Blueprint (5x); Projects: Flickering Flames 2026 4 (2x)",5000,3
+Bully Fragmenter,Keep until uses complete; recycle after,"1x ARC Alloy, 1x Explosive Compound","Workshop: Research Station 3 (6x); Quests: Bait, Fetch, Blast (1x); Research: Anvil Blueprint (5x)",5000,3
 Bulwark Stencil,Sell,,,5000,1
 Buoy (Backpack Charm),Sell,,,,
 Bureau Ceiling Lamp,Sell,,,,
@@ -516,7 +516,7 @@ Dried-Out ARC Resin,Keep until uses complete; recycle after,9x Plastic Parts,"Re
 Driftcoat (Outfit),Sell,,,,
 Drum (Backpack Attachment),Sell,,,,
 Duct Tape,Keep,3x Fabric,Topside Material - crafting ingredient,300,15
-Durable Cloth,Keep,6x Fabric,Workshop: Medical Lab 2 (5x); Quests: Doctor's Orders (1x); Research: Crash Mat Blueprint (5x); Projects: Flickering Flames 2026 1 (10x),640,10
+Durable Cloth,Keep,6x Fabric,Workshop: Medical Lab 2 (5x); Quests: Doctor's Orders (1x); Research: Crash Mat Blueprint (5x),640,10
 Dusty Camo Stencil,Sell,,,5000,1
 Dusty Film Reel,Keep until uses complete; sell after,,Quests: A Dead End (1x),100,1
 Dweller (Outfit),Sell,,,,
@@ -624,7 +624,7 @@ Finger Gun Single Shot (Emote),Sell,,,,
 Finger Guns Wave (Emote),Sell,,,,
 Fireball Burner,Keep until uses complete; recycle after,"1x ARC Alloy, 1x Crude Explosives",Workshop: Refiner 2 (8x); Quests: Test Case (1x); Quests: What Goes Around (1x),640,3
 Firecracker,Use,3x Plastic Parts,Quick Use consumable,270,5
-Firefly Burner,Keep until uses complete; recycle after,"2x ARC Alloy, 2x Crude Explosives",Quests: Test Case (1x); Projects: Flickering Flames 2026 2 (5x),1000,3
+Firefly Burner,Keep until uses complete; recycle after,"2x ARC Alloy, 2x Crude Explosives",Quests: Test Case (1x),1000,3
 Fireworks Box,Use,1x Explosive Compound,Quick Use consumable,2000,1
 Fireworks Box Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
 First Aid Kit (Backpack Attachment),Sell,,,,
@@ -792,7 +792,7 @@ Industrial Charger,Crafting item,"5x Metal Parts, 1x Voltage Converter",Used in 
 Industrial Magnet,Crafting item,"2x Magnet, 4x Metal Parts",Used in crafting,1000,3
 Infrared Transmitter (Backpack Attachment),Sell,,,,
 Instant Film Camera (Backpack Charm),Sell,,,,
-Insulation Roll,Keep until uses complete; recycle after,2x Durable Cloth,Workshop: Outpost Room 3 (3x); Projects: Flickering Flames 2026 4 (2x),3000,3
+Insulation Roll,Keep until uses complete; recycle after,2x Durable Cloth,Workshop: Outpost Room 3 (3x),3000,3
 Integrated Binoculars,Use,,Quick Use consumable,,1
 Integrated Defibrillator,Use,,Quick Use consumable,,1
 Integrated Shield Recharger,Use,,Quick Use consumable,,1
@@ -1023,7 +1023,7 @@ Polished Weapon Rack,Sell,,,150,
 Polished Weapon Rack Design,Sell,,,5000,1
 Polluted Air Filter,Crafting item,"6x Fabric, 2x Oil",Used in crafting,1000,3
 Pop Helmet (Scrappy Outfit),Sell,,,,
-Pop Trigger,Keep until uses complete; recycle after,"1x Crude Explosives, 1x ARC Alloy","Workshop: Explosives Station 2 (5x); Quests: To The Skies (1x); Research: Trigger 'Nade Blueprint (2x); Projects: Trophy Display 1 (15x), Flickering Flames 2026 1 (5x)",640,3
+Pop Trigger,Keep until uses complete; recycle after,"1x Crude Explosives, 1x ARC Alloy",Workshop: Explosives Station 2 (5x); Quests: To The Skies (1x); Research: Trigger 'Nade Blueprint (2x); Projects: Trophy Display 1 (15x),640,3
 Portable Jammer (Backpack Charm),Sell,,,,
 Portable TV,Keep until uses complete; recycle after,"2x Battery, 6x Wires",Quests: Movie Night (1x),2000,1
 Possibly Toxic Plant,Keep until uses complete; sell after,,Quests: A New Type of Plant (1x),100,1
@@ -1056,7 +1056,7 @@ Pump Oiler (Backpack Charm),Sell,,,,
 Pumped Dance (Emote),Sell,,,,
 Punch Hands (Emote),Sell,,,,
 Punching (Emote),Sell,,,,
-Purification System Blueprint,Sell,,,,1
+Purification System Blueprint,Keep until uses complete; sell after,,Quests: The Clean Dream (1x),,1
 Purple Glam (Face Style),Sell,,,,
 Queen Reactor,Keep until uses complete; recycle after,"1x Magnetic Accelerator, 1x Power Rod","Quests: Nothing Gained (1x); Amplify: Aphelion Charged Burst (2x), Burletta Burst Fire (2x), Equalizer Ramping Damage (3x); Projects: Trophy Display 4 (3x)",11000,1
 Rabbit's Foot (Backpack Charm),Sell,,,,
@@ -1453,7 +1453,7 @@ Urchin Harvester (Backpack),Sell,,,,
 Valente (Outfit),Sell,,,,
 Vanguard (Outfit),Sell,,,,
 Vanguard Helmet (Scrappy Outfit),Sell,,,,
-Vaporizer Regulator,Keep until uses complete; recycle after,"1x Advanced Electrical Components, 2x ARC Circuitry",Crafting: Dolabra (2x); Projects: Flickering Flames 2026 5 (2x),6000,3
+Vaporizer Regulator,Keep until uses complete; recycle after,"1x Advanced Electrical Components, 2x ARC Circuitry",Crafting: Dolabra (2x),6000,3
 Vase,Sell,,,3000,3
 Velati (Outfit),Sell,,,,
 Venator Blueprint,Keep,,"Learn, sell, or trade to other players",5000,1
